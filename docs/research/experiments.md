@@ -167,7 +167,7 @@ Throughput agregado pelos contadores de `llama_perf_context`:
 - Nativo: prefill 60,9862 tok/s; decode 19,6436 tok/s.
 - Aceleração nativo/genérico: 19,46× no prefill; 8,12× no decode.
 - Tempo externo médio: 132,5987 s genérico; 10,9668 s nativo (12,09×).
-- Pico RSS médio: 507,38 MiB genérico; 631,95 MiB nativo.
+- Pico RSS médio: 507,38 MiB genérico; 632,15 MiB nativo.
 
 Conclusão: integração básica do Bridge aprovada e ganho expressivo do perfil nativo confirmado no protocolo medido. O resultado compara perfis completos de build, não isola AVX2. `n_eval=126` foi observado com `max_tokens=64`; a semântica/contagem precisa ser cruzada com `resp["usage"]` antes de tratar esse valor como tokens de saída.
 
