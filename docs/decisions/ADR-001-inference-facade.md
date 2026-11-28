@@ -4,7 +4,7 @@
 **Data da decisão:** 2026-11-28  
 **Fase:** ORN Runtime Hardening  
 **Responsável pela decisão:** projeto ORN  
-**Relacionados:** RH-01, RH-ADR-02 (ownership do runtime), [Blitz Runtime Hardening](../plans/orn_runtime_hardening_blitz_2026-11-28.md), [rascunho arquitetural](../plans/orn_runtime_hardening_design_draft_2026-11-28.md)
+**Relacionados:** RH-01, [ADR-002 — ownership da sessão e ciclo de vida](ADR-002-runtime-ownership.md), [Blitz Runtime Hardening](../plans/orn_runtime_hardening_blitz_2026-11-28.md), [rascunho arquitetural](../plans/orn_runtime_hardening_design_draft_2026-11-28.md)
 
 ---
 
@@ -15,7 +15,7 @@ O ORN possui hoje mais de um caminho de acesso à inferência:
 - `SiCDoxExecutive` instancia `SiCDoxBridge` diretamente.
 - `InferenceFacade` já oferece `ask()`, `ask_stream()`, `status()` e `shutdown()`, com modos `auto`, `server` e `direct`.
 - O servidor web instancia `InferenceFacade`.
-- `InferQueue` encapsula um Bridge e um lock; o Executive cria essa fila, mas a busca no código atual encontrou referências ao atributo no ciclo de vida do Executive, sem uso de `submit()` nesse caminho.
+- `InferQueue` encapsula uma Bridge e um lock; o Executive cria a fila em modo síncrono e `_run_think()` realmente usa `submit()`. A fila é hoje o serializador do fluxo `think`.
 - Ferramentas especializadas, como fábrica de tarefas e motor de diff, ainda instanciam `SiCDoxBridge` diretamente para configurações e fluxos próprios.
 
 A existência de duas rotas cria risco de duplicação de locks, configuração divergente, ciclos de vida diferentes e comportamento distinto entre CLI, web, servidor e integrações.
@@ -70,22 +70,14 @@ A facade é uma fronteira de inferência e transporte; não substitui a API de t
 
 ## 4. Limites da decisão
 
-Esta ADR **não decide ainda**:
-
-1. se `InferQueue` será integrado à facade, adaptado ou removido;
-2. se a serialização será controlada por lock interno, fila única ou mecanismo do servidor;
-3. como a configuração será injetada na facade sem expor detalhes privados;
-4. se todos os usos internos de Bridge serão migrados ou se alguns pipelines especializados continuarão usando um adaptador interno;
-5. como será feito o versionamento futuro do schema de status e de eventos.
-
-Esses pontos pertencem ao RH-ADR-02 e aos trabalhos RH-02/RH-03.
+O ownership da sessão, a serialização, o papel transitório de `InferQueue` e as regras de shutdown foram definidos em [ADR-002](ADR-002-runtime-ownership.md). Permanecem para RH-ADR-03 a forma pública de injetar configuração sem expor `BridgeConfig`, e para RH-02/RH-03 os detalhes de configuração, backend, estados e testes de ciclo de vida.
 
 ## 5. Plano de adoção
 
 1. Fixar baseline e revisão do código (RH-00).
 2. Mapear todos os consumidores de `SiCDoxBridge`, `InferenceFacade` e `InferQueue`.
-3. Definir ownership de sessão, modelo, fila/lock e shutdown em RH-ADR-02.
-4. Acrescentar suporte de configuração à fronteira pública através de um contrato estável, sem exigir que consumidores importem `BridgeConfig`.
+3. Aplicar a decisão de ownership de sessão, modelo, fila/lock e shutdown registrada em [ADR-002](ADR-002-runtime-ownership.md).
+4. Definir suporte de configuração à fronteira pública em RH-ADR-03, sem exigir que consumidores importem `BridgeConfig`.
 5. Migrar primeiro o caminho principal do Executive/CLI para a facade.
 6. Validar o servidor/web sem duplicar modelo ou estado.
 7. Migrar ou encapsular usos especializados conforme sua necessidade real de configuração.
