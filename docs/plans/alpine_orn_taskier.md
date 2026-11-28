@@ -1,7 +1,8 @@
 # ORN Alpine Runtime — Taskier
 
-**Data:** 2026-11-27  
-**Status:** integração básica `SiCDoxBridge.ask()/shutdown()` validada com wheels genérico e nativo; benchmark integrado EXP-012 concluído (3 amostras por perfil); checkout Git fixado, CLI, 20 requisições sequenciais e estabilidade prolongada ainda pendentes; T17 (GPU Iris Xe) permanece posterior  
+**Criado:** 2026-11-27  
+**Atualizado:** 2026-11-28  
+**Status:** integração básica `SiCDoxBridge.ask()/shutdown()` validada com wheels genérico e nativo; benchmark integrado EXP-012 concluído (3 amostras por perfil); checkout Git, CLI, 20 requisições sequenciais e estabilidade prolongada ainda pendentes; T17 (GPU Iris Xe) permanece posterior  
 **Plano-mestre:** [alpine_orn_blitz.md](alpine_orn_blitz.md)
 
 ## Legenda
