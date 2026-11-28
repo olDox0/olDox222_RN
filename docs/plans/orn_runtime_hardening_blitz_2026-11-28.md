@@ -125,7 +125,7 @@ Tarefas:
 
 **Objetivo:** transformar a decisão de usar `InferenceFacade` em um fluxo coerente entre CLI, Executive, servidor, web e integrações, sem duplicar recursos.
 
-**Decisão já aceita:** `InferenceFacade` será a fronteira pública canônica de inferência. Ver [ADR-001](../decisions/ADR-001-inference-facade.md).
+**Decisões já aceitas:** `InferenceFacade` será a fronteira pública canônica de inferência ([ADR-001](../decisions/ADR-001-inference-facade.md)); ownership da sessão, serialização e shutdown estão definidos ([ADR-002](../decisions/ADR-002-runtime-ownership.md)).
 
 Tarefas:
 - [x] Definir `InferenceFacade` como contrato público de inferência.
