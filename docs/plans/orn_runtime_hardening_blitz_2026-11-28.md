@@ -100,8 +100,8 @@ Este mapa é uma leitura inicial da árvore atual; o inventário detalhado será
 - `engine/cli.py` já possui comandos e grupos `think`, `config`, `diagnose`, `server`, `web`, `probe`, `models`, entre outros. Não criar comandos redundantes antes do inventário.
 - `orn diagnose` atualmente faz diagnóstico estático de arquivos Python e execução isolada opcional; não deve ser confundido com diagnóstico do ambiente/runtime.
 - `orn models` já oferece operações de catálogo, incluindo list/show/use/scan/verify, além de importações e operações de treinamento.
-- `InferenceFacade` já oferece `ask`, `ask_stream`, `status` e `shutdown`; seu uso e sua relação com Executive/InferQueue ainda precisam ser rastreados.
-- `SiCDoxExecutive` constrói `SiCDoxBridge` e `InferQueue`; `InferQueue.shutdown()` encerra o executor, mas deixa a propriedade de desligar a Bridge para o Executive.
+- `InferenceFacade` já oferece `ask`, `ask_stream`, `status` e `shutdown`; o WebServer cria uma instância e a compartilha com os handlers. O Executive ainda usa Bridge + InferQueue no fluxo principal.
+- `SiCDoxExecutive` constrói `SiCDoxBridge` e `InferQueue`; `_run_think()` usa `submit()` em modo síncrono. A fila serializa com lock próprio, e o Executive encerra Bridge e fila separadamente.
 - `SiCDoxBridge` pode tentar `native/orn.dll` quando o arquivo existe e, em seguida, usar `llama-cpp-python`; esse backend DLL é diferente de um wheel llama.cpp compilado para AVX2.
 - `docs/specs/inference_api.md`, README e documentos de arquitetura precisam ser confrontados com as assinaturas e defaults atuais.
 
@@ -121,7 +121,7 @@ Tarefas:
 
 **Gate RH-00:** checkout rastreável e baseline reproduzível em ambiente limpo.
 
-### RH-01 — Arquitetura atual e contrato de inferência [P0] — fronteira decidida; ownership pendente
+### RH-01 — Arquitetura atual e contrato de inferência [P0] — fronteira e ownership decididos; migração pendente
 
 **Objetivo:** transformar a decisão de usar `InferenceFacade` em um fluxo coerente entre CLI, Executive, servidor, web e integrações, sem duplicar recursos.
 
@@ -129,17 +129,17 @@ Tarefas:
 
 Tarefas:
 - [x] Definir `InferenceFacade` como contrato público de inferência.
-- [ ] Mapear chamadas e ownership entre CLI, Executive, InferenceFacade, InferQueue, Bridge, Server e Web.
-- [ ] Localizar todos os pontos que instanciam diretamente `SiCDoxBridge` e classificar usos públicos, internos e especializados.
-- [ ] Definir quem possui sessão direct, Bridge, modelo, fila/lock, TTL e shutdown.
+- [x] Mapear chamadas e ownership entre CLI, Executive, InferenceFacade, InferQueue, Bridge, Server e Web.
+- [x] Localizar os pontos relevantes que instanciam diretamente `SiCDoxBridge` e classificar usos públicos, internos e especializados.
+- [x] Definir quem possui sessão direct, Bridge, modelo, fila/lock, TTL e shutdown em [ADR-002](../decisions/ADR-002-runtime-ownership.md).
 - [ ] Definir como configuração chega à facade sem expor `BridgeConfig` como API pública.
-- [ ] Preservar compatibilidade inicial de `SiCDoxBridge.ask() -> str`, `GoalResult` e `StreamEvent`.
+- [x] Fixar a preservação inicial de `SiCDoxBridge.ask() -> str`, `GoalResult` e `StreamEvent`.
 - [ ] Documentar erros, estado, fallback e semântica de streaming.
-- [ ] Verificar se CLI/Executive passam a usar uma instância de facade por escopo de aplicação, sem criar instâncias redundantes.
+- [x] Definir uma facade por escopo de aplicação, compartilhada por injeção quando vários consumidores precisarem da mesma sessão; a migração do código continua pendente.
 
-**Inventário observado:** `engine/web/server.py` já instancia a facade; o Executive ainda instancia Bridge diretamente. Ferramentas como `engine/tasks/factory.py` e `engine/tools/diff_engine.py` também têm usos especializados. O Executive cria `InferQueue`, mas o caminho atual não mostra submissão pela fila. A auditoria deve confirmar essa situação no checkout fixado.
+**Inventário observado:** `engine/web/server.py` cria uma facade por WebServer e a injeta nos handlers. O Executive cria Bridge + `InferQueue`; `_run_think()` chama `submit()` em modo síncrono, enquanto `audit` ainda chama Bridge diretamente. `diff_engine` e `tasks.factory` têm usos operacionais especializados; `benchmark_tuner` cria Bridges temporárias para candidatos. `diff_engine` e o benchmark fecham suas próprias instâncias; a factory ainda precisa de ownership/close explícito para o recurso que cria.
 
-**Entregáveis:** ADR-001 aceito; ADR-002 de ownership e concorrência pendente antes de refatoração.
+**Entregáveis:** ADR-001 e ADR-002 aceitos para arquitetura; implementação e testes continuam pendentes.
 
 **Gate RH-01:** fluxo principal e propriedade dos recursos documentados, sem segunda API pública ou duplicação de fila/lock.
 
@@ -316,15 +316,14 @@ Somente depois de RH-06:
 
 ## 10. Decisões abertas antes da implementação
 
-1. Como integrar CLI/Executive e consumidores externos à `InferenceFacade` canônica preservando ferramentas especializadas?
-2. Quem possui a sessão direct, Bridge, fila/lock, TTL e shutdown?
-3. Como configuração persistente e argumentos explícitos chegam à facade sem expor `BridgeConfig` como contrato público?
-4. Qual conjunto de plataformas entra efetivamente no Runtime v1?
-5. Qual é o pacote mínimo de dependências de CLI, inferência e servidor?
-6. O backend `orn.dll` continua como backend opcional Windows ou será formalmente isolado como plugin?
-7. Quais comandos existentes serão mantidos, renomeados ou apenas documentados?
+1. Como configuração persistente e opções explícitas chegam à facade sem expor `BridgeConfig` como contrato público?
+2. Qual schema de status/diagnóstico será estabilizado para direct e server?
+3. Qual conjunto de plataformas entra efetivamente no Runtime v1?
+4. Qual é o pacote mínimo de dependências de CLI, inferência e servidor?
+5. O backend `orn.dll` continua como backend opcional Windows ou será formalmente isolado como plugin?
+6. Quais comandos existentes serão mantidos, renomeados ou apenas documentados?
 
-Decisão já aceita: [ADR-001 — InferenceFacade como fronteira pública](../decisions/ADR-001-inference-facade.md).
+Decisões aceitas: [ADR-001 — InferenceFacade como fronteira pública](../decisions/ADR-001-inference-facade.md) e [ADR-002 — ownership da sessão e ciclo de vida](../decisions/ADR-002-runtime-ownership.md).
 
 ## 11. Ordem de execução
 
@@ -336,6 +335,7 @@ Nenhum código deve ser refatorado antes de RH-00 e do ADR de RH-01. O desenho a
 
 - [Rascunho de arquitetura Runtime Hardening](orn_runtime_hardening_design_draft_2026-11-28.md)
 - [ADR-001 — InferenceFacade como fronteira pública](../decisions/ADR-001-inference-facade.md)
+- [ADR-002 — Ownership da sessão de inferência e ciclo de vida](../decisions/ADR-002-runtime-ownership.md)
 - [EXP-012 — integração SiCDoxBridge](../research/alpine_orn_bridge_perf_2026-11-28.md)
 - [EXP-010 — benchmark CPU/SIMD isolado](../research/alpine_qwen_cpu_simd_benchmark_2026-11-27.md)
 - [Plano Alpine — próximos passos](alpine_orn_next_steps_2026-11-28.md)
