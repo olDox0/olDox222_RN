@@ -379,6 +379,18 @@ Consequências arquiteturais:
 
 A decisão define a fronteira pública. ADR-002 também fixou o ownership arquitetural; ambas continuam sem equivaler a uma migração de código implementada.
 
+### RH-ADR-02 — Aceita para arquitetura: ownership e ciclo de vida
+
+O ownership da sessão e do backend está definido em [ADR-002](../decisions/ADR-002-runtime-ownership.md):
+
+- A facade possui a sessão direta e concentra sua serialização; o Executive ou WebServer possui a facade que cria.
+- Uma facade injetada é emprestada: o consumidor não a encerra. O WebServer compartilha uma única instância entre handlers.
+- O processo `orn-server` é proprietário do runtime remoto; clientes não desligam o servidor.
+- `InferQueue` deixa o fluxo principal após a migração do Executive, evitando um segundo lock. A fila atual é usada em modo síncrono por `think`.
+- Ferramentas especializadas podem manter sessões próprias e explícitas enquanto preservarem configuração e encerramento determinísticos.
+
+A ADR define o destino arquitetural, mas ainda não implementa a migração nem os testes de concorrência e shutdown.
+
 ### ADRs restantes
 
 | ADR | Pergunta | Pré-requisito |
