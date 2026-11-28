@@ -146,3 +146,30 @@ Dado informado: adaptador `Intel(R) Iris(R) Xe Graphics`, driver `32.0.101.7088`
 Primeiro gate: inventário real do dispositivo e do driver, depois `sycl-ls` com a GPU enumerada via Level Zero. Só então construir llama.cpp com SYCL, executar o mesmo GGUF e comparar CPU vs. GPU no mesmo host.
 
 Plano: [bluebaby_iris_xe_gpu_experiment_2026-11-27.md](../plans/bluebaby_iris_xe_gpu_experiment_2026-11-27.md).
+
+## EXP-012 -- Integração SiCDoxBridge e benchmark no Alpine/QEMU (2026.11.28)
+
+Objetivo: validar `SiCDoxBridge.ask()` e `shutdown()` no Alpine com os wheels genérico e nativo de `llama-cpp-python 0.3.38`, e medir o caminho integrado do ORN.
+
+Ambiente: Bluebaby / Intel Core i5-1235U exposto ao guest; Alpine 3.24.4; QEMU com 2 vCPUs e 2.048 MiB; Qwen2.5-Coder-0.5B-Instruct Q2_K, SHA256 registrado no relatório EXP-010.
+
+Resultado funcional:
+- `SiCDoxBridge.ask()`, `stats()` e `shutdown()` passaram com o wheel genérico.
+- Os mesmos testes passaram com o wheel nativo.
+- Os wheels ficaram isolados por `PYTHONPATH`; o venv principal não foi substituído.
+- A árvore `/opt/orn-src` não contém `.git`; o commit exato do código testado permanece desconhecido.
+- CLI e estabilidade de 20 requisições continuam pendentes.
+
+Benchmark integrado: três amostras independentes por perfil, temperatura 0, top_p 1, top_k 1, contexto 1.024, active_window 512, batch 32, duas threads, max_tokens configurado em 64, mmap ligado e mlock desligado.
+
+Throughput agregado pelos contadores de `llama_perf_context`:
+- Genérico: prefill 3,1345 tok/s; decode 2,4199 tok/s.
+- Nativo: prefill 60,9862 tok/s; decode 19,6436 tok/s.
+- Aceleração nativo/genérico: 19,46× no prefill; 8,12× no decode.
+- Tempo externo médio: 132,5987 s genérico; 10,9668 s nativo (12,09×).
+- Pico RSS médio: 507,38 MiB genérico; 631,95 MiB nativo.
+
+Conclusão: integração básica do Bridge aprovada e ganho expressivo do perfil nativo confirmado no protocolo medido. O resultado compara perfis completos de build, não isola AVX2. `n_eval=126` foi observado com `max_tokens=64`; a semântica/contagem precisa ser cruzada com `resp["usage"]` antes de tratar esse valor como tokens de saída.
+
+Relatório: [alpine_orn_bridge_perf_2026-11-28.md](alpine_orn_bridge_perf_2026-11-28.md).  
+Plano de continuidade: [alpine_orn_next_steps_2026-11-28.md](../plans/alpine_orn_next_steps_2026-11-28.md).
