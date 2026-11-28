@@ -365,7 +365,7 @@ T17 é posterior à conclusão da validação do ORN/SiCDoxBridge no Alpine. O Q
 - [x] Benchmark integrado concluído com três amostras por perfil.
 - [x] Métricas internas de `llama_perf_context` foram capturadas.
 
-**Resumo EXP-012:** prefill agregado 3,1345 vs. 60,9862 tok/s; decode 2,4199 vs. 19,6436 tok/s; tempo externo médio 132,5987 vs. 10,9668 s; pico RSS médio 507,38 vs. 631,95 MiB (genérico vs. nativo). Atribuir o ganho ao perfil completo de compilação, não exclusivamente ao AVX2.
+**Resumo EXP-012:** prefill agregado 3,1345 vs. 60,9862 tok/s; decode 2,4199 vs. 19,6436 tok/s; tempo externo médio 132,5987 vs. 10,9668 s; pico RSS médio 507,38 vs. 632,15 MiB (genérico vs. nativo). Atribuir o ganho ao perfil completo de compilação, não exclusivamente ao AVX2.
 
 **Auditoria pendente:** `n_eval=126` apareceu apesar de `max_tokens=64`; cruzar contador com `resp["usage"]`, limite efetivo e stop reason.
 
