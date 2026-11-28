@@ -4,9 +4,9 @@
 **Data:** 2026-11-28  
 **Fase:** pós-prova de conceito / pré-implementação  
 **Blitz:** [ORN Runtime Hardening](orn_runtime_hardening_blitz_2026-11-28.md)
-**Decisão arquitetural registrada:** [ADR-001 — InferenceFacade como fronteira pública](../decisions/ADR-001-inference-facade.md)  
+**Decisões arquiteturais registradas:** [ADR-001 — InferenceFacade como fronteira pública](../decisions/ADR-001-inference-facade.md) e [ADR-002 — Ownership da sessão e ciclo de vida](../decisions/ADR-002-runtime-ownership.md)  
 
-> Este documento descreve uma direção arquitetural para revisão. Não constitui especificação final de classes, nomes de módulos, APIs ou migrações. As decisões de ownership e compatibilidade dependem da auditoria RH-00/RH-01.
+> Este documento continua sendo um rascunho de arquitetura e não constitui especificação final de implementação. O ownership foi decidido em ADR-002; configuração pública, compatibilidade detalhada e migração ainda dependem de RH-02/RH-03 e dos testes.
 
 ---
 
@@ -43,16 +43,17 @@ O desenho precisa servir dois contratos:
 - `SiCDoxBridge` contém `BridgeConfig`, resolução de modelo, variáveis `ORN_*`, carregamento, TTL, contexto e chamada ao backend.
 - `SiCDoxBridge._load()` tenta `native/orn.dll` quando o arquivo existe e, no caminho Python, carrega `llama_cpp.Llama`.
 - `NativeBackend` usa ctypes para chamar `orn.dll`; esse nome não deve ser confundido com wheel de llama.cpp compilado para CPU nativa.
-- `InferQueue` serializa inferências com lock e pode usar ThreadPoolExecutor; no Executive observado, é criado com `async_mode=False`.
-- `InferQueue.shutdown()` encerra o executor, mas deliberadamente não desliga a Bridge; o Executive declara ser proprietário da Bridge.
+- `InferQueue` serializa inferências com lock e pode usar ThreadPoolExecutor; no Executive é criado com `async_mode=False` e `_run_think()` realmente chama `submit()`.
+- `InferQueue.shutdown()` encerra o executor e descarta sua referência à Bridge, mas não fecha o backend; o Executive fecha a Bridge separadamente. ADR-002 decide retirar a fila do caminho principal e concentrar a serialização na facade.
 
 ### 2.4 API e transporte
 
-- `engine/api/facade.py` já define `InferenceFacade`, com `ask()`, `ask_stream()`, `status()` e `shutdown()`.
+- `engine/api/facade.py` define `InferenceFacade`, com `ask()`, `ask_stream()`, `status()` e `shutdown()`.
 - A facade oferece modos `auto`, `server` e `direct`.
-- O modo server conversa com `orn-server`; o modo direct cria `SiCDoxBridge`.
+- O modo server conversa com `orn-server`; o modo direct cria e deve possuir sua própria `SiCDoxBridge`.
+- `engine/web/server.py` cria uma facade por WebServer e injeta a mesma instância nos handlers.
+- O Executive ainda usa Bridge + InferQueue; a fronteira pública está decidida, mas a migração ainda não foi feita.
 - `engine/api/events.py` define `StreamEvent`, incluindo eventos de inferência e de tarefa, além de serialização NDJSON.
-- A existência da facade não prova que ela seja a única porta usada por todos os consumidores. CLI/Executive e servidor precisam ser rastreados para identificar rotas paralelas.
 
 ### 2.5 Modelos e telemetria
 
@@ -62,8 +63,8 @@ O desenho precisa servir dois contratos:
 
 ## 3. Problemas arquiteturais a resolver
 
-1. **Mais de um caminho de inferência:** Executive → Bridge e InferenceFacade → server/direct podem coexistir. É preciso definir quando e por que cada rota é usada.
-2. **Ownership distribuído:** Bridge, InferQueue, Executive e Facade têm locks e shutdowns próprios. O runtime precisa de um único modelo de propriedade por sessão.
+1. **Mais de um caminho de inferência:** Executive → Bridge/InferQueue e InferenceFacade → server/direct coexistem no código; a migração precisa convergir para a fronteira pública decidida.
+2. **Ownership distribuído:** o modelo de propriedade por sessão foi definido em ADR-002, mas ainda precisa ser implementado e testado no código.
 3. **Abstração de backend pouco explícita:** o Bridge mistura seleção de DLL Windows e llama-cpp-python; o nome "nativo" é ambíguo.
 4. **Configuração dispersa:** `BridgeConfig`, variáveis de ambiente, catálogo de modelos e opções CLI atuam em diferentes pontos. A precedência e a origem dos valores precisam ser observáveis.
 5. **Dependências inconsistentes:** manifesto base e requirements não descrevem com clareza recursos opcionais e plataformas.
@@ -116,7 +117,7 @@ A proposta inicial é organizar responsabilidades, não criar imediatamente uma 
 
 **Preferir consolidar o que já existe antes de introduzir uma nova camada de runtime.**
 
-`InferenceFacade` é candidata natural a contrato de inferência porque já tem métodos síncronos, streaming, status e seleção server/direct. Contudo, a implementação atual cria a Bridge diretamente em modo direct e não recebe explicitamente um objeto de configuração. A decisão de promovê-la precisa considerar como o Executive, server e web compartilham sessão, estado e fila.
+`InferenceFacade` é candidata natural a contrato de inferência porque já tem métodos síncronos, streaming, status e seleção server/direct. A implementação atual cria a Bridge diretamente em modo direct e não recebe explicitamente um objeto de configuração. ADR-002 definiu que a facade possui a sessão direta e seu lock; o Executive e o WebServer devem compartilhar uma instância por injeção quando operarem sobre a mesma sessão.
 
 Não criar `RuntimeManager`, `BackendManager` ou uma segunda facade antes de RH-01 produzir um ADR que mostre a lacuna.
 
@@ -314,7 +315,7 @@ Regras propostas:
 - falhas de telemetria não alteram o resultado da operação;
 - cancelamento deve ser definido para inferência e streaming, não presumido.
 
-O dono do lock/fila ainda é decisão aberta: `InferQueue`, `InferenceFacade`, Bridge ou serviço de runtime. Não manter locks duplicados sem uma razão documentada.
+O ownership e a serialização foram decididos em [ADR-002](../decisions/ADR-002-runtime-ownership.md): a facade serializa a sessão direta; o processo `orn-server` serializa o runtime remoto. `InferQueue` sai do fluxo principal para não duplicar locks. A implementação ainda precisa cobrir streaming, fallback, limpeza de contexto e shutdown.
 
 ## 11. Telemetria e suporte
 
@@ -376,13 +377,12 @@ Consequências arquiteturais:
 - O servidor mantém a propriedade do modelo no processo remoto.
 - Ferramentas especializadas que ainda instanciam Bridge precisam de inventário e migração gradual; não será feita substituição global cega.
 
-A decisão não autoriza implementação imediata. Os gates RH-00/RH-01 ainda precisam fixar baseline, mapear chamadas e aprovar ownership.
+A decisão define a fronteira pública. ADR-002 também fixou o ownership arquitetural; ambas continuam sem equivaler a uma migração de código implementada.
 
 ### ADRs restantes
 
 | ADR | Pergunta | Pré-requisito |
 |---|---|---|
-| RH-ADR-02 | Quem possui a sessão direct, Bridge, fila/lock e shutdown? | mapa completo de chamadas e concorrência |
 | RH-ADR-03 | Como configuração efetiva chega à facade sem expor BridgeConfig? | inventário BridgeConfig/CLI/env |
 | RH-ADR-04 | Como distribuir wheels e selecionar backend? | matriz de plataformas e ISA |
 | RH-ADR-05 | Quais comandos CLI novos são realmente necessários? | inventário dos comandos atuais |
@@ -394,7 +394,7 @@ A fronteira pública de inferência está decidida em nível arquitetural. O des
 
 1. RH-00 fixar fonte, checkout e baseline.
 2. RH-01 mapear todos os consumidores de Bridge/Facade/InferQueue.
-3. RH-ADR-02 definir ownership único de sessão, modelo, fila/lock e encerramento.
+3. RH-ADR-02 já definiu ownership de sessão, modelo, serialização e encerramento; falta aplicar e testar a decisão.
 4. RH-ADR-03 estabelecer como a configuração é fornecida à facade.
 5. O usuário aprovar a matriz de plataformas e os contratos públicos finais.
 
