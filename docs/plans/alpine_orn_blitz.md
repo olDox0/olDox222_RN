@@ -1,6 +1,7 @@
 # ORN Alpine Runtime — Blitz Plan
 
-**Data:** 2026-11-24  
+**Criado:** 2026-11-24  
+**Atualizado:** 2026-11-28  
 **Status:** integração básica `SiCDoxBridge.ask()/shutdown()` validada nos wheels genérico e nativo; benchmark integrado EXP-012 concluído; CLI, proveniência Git e estabilidade de 20 requisições ainda pendentes  
 **Repositório:** `olDox0/olDox222_RN`  
 **Taskier:** [alpine_orn_taskier.md](alpine_orn_taskier.md)
