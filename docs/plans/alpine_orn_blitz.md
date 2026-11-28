@@ -249,7 +249,7 @@ Resultados agregados de três execuções por perfil:
 | Prefill | 3,1345 tok/s | 60,9862 tok/s |
 | Decode | 2,4199 tok/s | 19,6436 tok/s |
 | Request média | 132,5987 s | 10,9668 s |
-| Pico RSS médio | 507,38 MiB | 631,95 MiB |
+| Pico RSS médio | 507,38 MiB | 632,15 MiB |
 
 O perfil nativo obteve 12,09× no tempo externo, 19,46× no prefill e 8,12× no decode. O ganho refere-se aos perfis completos de build e não pode ser atribuído exclusivamente a AVX2. Ver [EXP-012](../research/alpine_orn_bridge_perf_2026-11-28.md).
 
