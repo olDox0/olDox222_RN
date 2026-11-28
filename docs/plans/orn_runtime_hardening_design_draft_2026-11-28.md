@@ -4,6 +4,7 @@
 **Data:** 2026-11-28  
 **Fase:** pós-prova de conceito / pré-implementação  
 **Blitz:** [ORN Runtime Hardening](orn_runtime_hardening_blitz_2026-11-28.md)
+**Decisão arquitetural registrada:** [ADR-001 — InferenceFacade como fronteira pública](../decisions/ADR-001-inference-facade.md)  
 
 > Este documento descreve uma direção arquitetural para revisão. Não constitui especificação final de classes, nomes de módulos, APIs ou migrações. As decisões de ownership e compatibilidade dependem da auditoria RH-00/RH-01.
 
@@ -360,24 +361,41 @@ Os testes sem modelo devem usar doubles/fakes. Testes de integração com GGUF f
 - Registrar alterações de comportamento e versão mínima de backend.
 - Se um contrato público precisar mudar, versionar eventos/config e oferecer período de transição.
 
-## 14. Decisões pendentes / ADRs
+## 14. Decisão aceita e ADRs restantes
+
+### RH-ADR-01 — Aceita para planejamento: InferenceFacade como fronteira pública
+
+A `InferenceFacade` será a API pública canônica para operações de inferência. A decisão está registrada em [ADR-001](../decisions/ADR-001-inference-facade.md).
+
+Consequências arquiteturais:
+
+- CLI continua sendo interface; não carrega backend.
+- `SiCDoxExecutive` continua orquestrando objetivos e passa a delegar inferência à facade no fluxo principal.
+- `InferenceFacade` concentra o contrato ask/stream/status e a seleção de transporte server/direct/auto.
+- `SiCDoxBridge` permanece detalhe interno do caminho direct nesta fase.
+- O servidor mantém a propriedade do modelo no processo remoto.
+- Ferramentas especializadas que ainda instanciam Bridge precisam de inventário e migração gradual; não será feita substituição global cega.
+
+A decisão não autoriza implementação imediata. Os gates RH-00/RH-01 ainda precisam fixar baseline, mapear chamadas e aprovar ownership.
+
+### ADRs restantes
 
 | ADR | Pergunta | Pré-requisito |
 |---|---|---|
-| RH-ADR-01 | InferenceFacade é a fronteira pública canônica? | mapa de chamadas atual |
-| RH-ADR-02 | Quem possui a sessão, fila, lock e shutdown? | RH-ADR-01 |
-| RH-ADR-03 | Como resolver configuração e precedência? | inventário BridgeConfig/CLI/env |
+| RH-ADR-02 | Quem possui a sessão direct, Bridge, fila/lock e shutdown? | mapa completo de chamadas e concorrência |
+| RH-ADR-03 | Como configuração efetiva chega à facade sem expor BridgeConfig? | inventário BridgeConfig/CLI/env |
 | RH-ADR-04 | Como distribuir wheels e selecionar backend? | matriz de plataformas e ISA |
 | RH-ADR-05 | Quais comandos CLI novos são realmente necessários? | inventário dos comandos atuais |
 | RH-ADR-06 | Quais plataformas entram no Runtime v1? | testes de instalação e operação |
 
 ## 15. Critério de aprovação deste rascunho
 
-Este rascunho só deve ser convertido em especificação de implementação depois de:
+A fronteira pública de inferência está decidida em nível arquitetural. O desenho completo só deve ser convertido em especificação de implementação depois de:
 
-1. RH-00 fixar a fonte e baseline.
-2. RH-01 produzir o mapa de chamadas/ownership.
-3. Os ADRs RH-ADR-01 e RH-ADR-02 serem decididos.
-4. O usuário aprovar explicitamente as fronteiras públicas e a matriz de plataformas.
+1. RH-00 fixar fonte, checkout e baseline.
+2. RH-01 mapear todos os consumidores de Bridge/Facade/InferQueue.
+3. RH-ADR-02 definir ownership único de sessão, modelo, fila/lock e encerramento.
+4. RH-ADR-03 estabelecer como a configuração é fornecida à facade.
+5. O usuário aprovar a matriz de plataformas e os contratos públicos finais.
 
-Até então, os nomes de novos módulos e métodos são conceituais. A intenção é estabilizar a arquitetura que já existe, não recomeçar o ORN do zero.
+Até então, nomes de novos módulos e métodos são conceituais. A intenção é estabilizar a arquitetura existente, não recomeçar o ORN do zero.
