@@ -11,6 +11,7 @@ Nenhuma dependência de HTTP, Click, ou UI.
 """
 from __future__ import annotations
 
+import os
 import sys
 import logging
 import threading
@@ -150,6 +151,7 @@ class InferenceFacade:
         )
         effective = {
             "model_path": str(resolved.model_path),
+            "model_alias": configured.model_alias if configured else None,
             "memory_profile": resolved.memory_profile,
             "n_ctx": resolved.n_ctx,
             "active_window": resolved.active_window,
@@ -172,22 +174,45 @@ class InferenceFacade:
                 for field in fields(configured)
                 if getattr(configured, field.name) is not None
             }
-        sources.setdefault(
-            "model_path",
-            "direct_config" if configured and configured.model_path else
-            "environment/catalog/default",
-        )
-        sources.setdefault(
-            "memory_profile",
-            "direct_config" if configured and configured.memory_profile else
-            ("environment" if "ORN_MEMORY_PROFILE" in __import__("os").environ else "default"),
-        )
+
+        if configured is not None and (
+            configured.model_path is not None
+            or configured.model_alias is not None
+        ):
+            sources["model_path"] = "direct_config"
+        elif os.environ.get("ORN_MODEL_PATH", "").strip():
+            sources["model_path"] = "environment:ORN_MODEL_PATH"
+        elif os.environ.get("ORN_MODEL_ALIAS", "").strip():
+            sources["model_path"] = "environment:ORN_MODEL_ALIAS"
+        else:
+            try:
+                from engine.tools import model_catalog
+                sources["model_path"] = (
+                    "catalog:active_alias"
+                    if model_catalog.get_active_alias()
+                    else "default"
+                )
+            except Exception:
+                sources["model_path"] = "default"
+
+        if configured is not None and configured.memory_profile is not None:
+            sources["memory_profile"] = "direct_config"
+        elif "ORN_MEMORY_PROFILE" in os.environ:
+            sources["memory_profile"] = "environment:ORN_MEMORY_PROFILE"
+        else:
+            sources["memory_profile"] = "default"
+
         for name in public_fields:
-            sources.setdefault(
-                name,
-                "environment/default" if name == "active_window" and
-                "ORN_ACTIVE_WINDOW" in __import__("os").environ else "default",
-            )
+            if name in sources:
+                continue
+            if name == "active_window" and "ORN_ACTIVE_WINDOW" in os.environ:
+                sources[name] = "environment:ORN_ACTIVE_WINDOW"
+            elif name == "min_p" and "ORN_MIN_P" in os.environ:
+                sources[name] = "environment:ORN_MIN_P"
+            elif name == "default_max_tokens":
+                sources[name] = "facade-default"
+            else:
+                sources[name] = "default"
 
         model_loaded = False
         if self._bridge is not None:

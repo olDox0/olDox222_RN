@@ -15,6 +15,13 @@ def _positive_int(name: str, value: int | None) -> None:
         raise ValueError(f"{name} deve ser um inteiro positivo")
 
 
+def _nonnegative_int(name: str, value: int | None) -> None:
+    if value is None:
+        return
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"{name} deve ser um inteiro não negativo")
+
+
 def _finite_number(name: str, value: float | None) -> None:
     if value is None:
         return
@@ -89,9 +96,9 @@ class InferenceConfig:
             "n_threads_batch",
             "ttl_seconds",
             "default_max_tokens",
-            "top_k",
         ):
             _positive_int(name, getattr(self, name))
+        _nonnegative_int("top_k", self.top_k)
 
         if self.n_gpu_layers is not None:
             if (
