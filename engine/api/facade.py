@@ -17,6 +17,7 @@ import threading
 import time
 from typing import Iterator, Literal
 
+from engine.api.config import InferenceConfig
 from engine.api.events import StreamEvent
 
 logger = logging.getLogger("orn.api")
@@ -26,10 +27,22 @@ Mode   = Literal["server", "direct", "offline"]
 
 
 class InferenceFacade:
-    def __init__(self, prefer: Prefer = "auto") -> None:
+    def __init__(
+        self,
+        prefer: Prefer = "auto",
+        direct_config: InferenceConfig | None = None,
+    ) -> None:
         if prefer not in ("auto", "server", "direct"):
             raise ValueError(f"prefer inválido: {prefer!r}")
+        if direct_config is not None and not isinstance(direct_config, InferenceConfig):
+            raise TypeError("direct_config deve ser InferenceConfig")
+        if prefer == "server" and direct_config is not None:
+            raise ValueError(
+                "direct_config não pode ser usado com prefer='server'; "
+                "a configuração remota pertence ao processo orn-server"
+            )
         self._prefer: Prefer = prefer
+        self._direct_config = direct_config
         self._mode:   Mode   = "offline"
         self._bridge         = None
         self._probed         = False
@@ -42,38 +55,52 @@ class InferenceFacade:
             self._resolve()
         return self._mode
 
-    def ask(self, prompt: str, max_tokens: int = 128) -> str:
+    def ask(self, prompt: str, max_tokens: int | None = None) -> str:
         if not prompt:
             raise ValueError("prompt vazio")
         mode = self._resolve()
         if mode == "server":
-            out = self._server_ask(prompt, max_tokens)
+            server_tokens = 128 if max_tokens is None else max_tokens
+            out = self._server_ask(prompt, server_tokens)
             if out is not None:
                 return out
             self._mode = self._fallback_direct()
             if self._mode == "direct":
-                return self._direct_ask(prompt, max_tokens)
+                return self._direct_ask(
+                    prompt, self._direct_max_tokens(max_tokens)
+                )
             raise RuntimeError("inferência indisponível")
         if mode == "direct":
-            return self._direct_ask(prompt, max_tokens)
+            return self._direct_ask(
+                prompt, self._direct_max_tokens(max_tokens)
+            )
         raise RuntimeError("inferência indisponível (offline)")
 
-    def ask_stream(self, prompt: str, max_tokens: int = 128) -> Iterator[StreamEvent]:
+    def ask_stream(
+        self, prompt: str, max_tokens: int | None = None
+    ) -> Iterator[StreamEvent]:
         if not prompt:
             raise ValueError("prompt vazio")
         mode = self._resolve()
         if mode == "server":
-            yield from self._server_stream(prompt, max_tokens)
+            yield from self._server_stream(
+                prompt, 128 if max_tokens is None else max_tokens
+            )
             return
         if mode == "direct":
-            yield from self._direct_stream(prompt, max_tokens)
+            yield from self._direct_stream(
+                prompt, self._direct_max_tokens(max_tokens)
+            )
             return
         yield StreamEvent(kind="error", error="inferência offline")
 
     def status(self) -> dict:
         mode = self._resolve()
         info: dict = {"facade_mode": mode, "prefer": self._prefer}
+        if mode == "direct":
+            info.update(self._direct_status())
         if mode == "server":
+            info["configuration_owner"] = "server"
             try:
                 from engine.tools.server_client import status as _st
                 s = _st()
@@ -100,6 +127,84 @@ class InferenceFacade:
         self._mode   = "offline"
 
     # ── internos ─────────────────────────────────────────
+    def _direct_max_tokens(self, requested: int | None) -> int:
+        if requested is not None:
+            return requested
+        if self._direct_config is not None:
+            configured = self._direct_config.default_max_tokens
+            if configured is not None:
+                return configured
+        return 128
+
+    def _direct_status(self) -> dict:
+        from dataclasses import fields
+        from engine.api._config_resolver import resolve_bridge_config
+
+        resolved = resolve_bridge_config(self._direct_config)
+        configured = self._direct_config
+        public_fields = (
+            "n_ctx", "active_window", "n_batch", "n_threads",
+            "n_threads_batch", "n_gpu_layers", "ttl_seconds",
+            "default_max_tokens", "temperature", "top_p", "top_k",
+            "repeat_penalty", "min_p", "memory_profile",
+        )
+        effective = {
+            "model_path": str(resolved.model_path),
+            "memory_profile": resolved.memory_profile,
+            "n_ctx": resolved.n_ctx,
+            "active_window": resolved.active_window,
+            "n_batch": resolved.n_batch,
+            "n_threads": resolved.n_threads,
+            "n_threads_batch": resolved.n_threads_batch,
+            "n_gpu_layers": resolved.n_gpu_layers,
+            "ttl_seconds": resolved.ttl_seconds,
+            "default_max_tokens": self._direct_max_tokens(None),
+            "temperature": resolved.temperature,
+            "top_p": resolved.top_p,
+            "top_k": resolved.top_k,
+            "repeat_penalty": resolved.repeat_penalty,
+            "min_p": resolved.min_p,
+        }
+        sources = {}
+        if configured is not None:
+            sources = {
+                field.name: "direct_config"
+                for field in fields(configured)
+                if getattr(configured, field.name) is not None
+            }
+        sources.setdefault(
+            "model_path",
+            "direct_config" if configured and configured.model_path else
+            "environment/catalog/default",
+        )
+        sources.setdefault(
+            "memory_profile",
+            "direct_config" if configured and configured.memory_profile else
+            ("environment" if "ORN_MEMORY_PROFILE" in __import__("os").environ else "default"),
+        )
+        for name in public_fields:
+            sources.setdefault(
+                name,
+                "environment/default" if name == "active_window" and
+                "ORN_ACTIVE_WINDOW" in __import__("os").environ else "default",
+            )
+
+        model_loaded = False
+        if self._bridge is not None:
+            try:
+                model_loaded = bool(
+                    self._bridge.stats().get("model_loaded", False)
+                )
+            except Exception:
+                model_loaded = False
+
+        return {
+            "configuration_owner": "client",
+            "model_loaded": model_loaded,
+            "inference_config": effective,
+            "config_sources": sources,
+        }
+
     def _resolve(self) -> Mode:
         if self._probed:
             return self._mode
@@ -199,5 +304,11 @@ class InferenceFacade:
     def _ensure_bridge(self):
         if self._bridge is None:
             from engine.core.llm_bridge import SiCDoxBridge
-            self._bridge = SiCDoxBridge()
+            if self._direct_config is None:
+                # Mantém o caminho legado byte a byte quando não há injeção.
+                self._bridge = SiCDoxBridge()
+            else:
+                from engine.api._config_resolver import resolve_bridge_config
+                resolved = resolve_bridge_config(self._direct_config)
+                self._bridge = SiCDoxBridge(resolved)
         return self._bridge

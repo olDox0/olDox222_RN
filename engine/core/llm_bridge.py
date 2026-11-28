@@ -39,7 +39,7 @@ import logging
 
 from typing      import Any
 from pathlib     import Path
-from dataclasses import dataclass
+from dataclasses import InitVar, dataclass
 
 from engine.core.cpu_affinity import apply_process_affinity
 from engine.telemetry.runtime import record_direct  # noqa: PLC0415
@@ -130,6 +130,9 @@ class BridgeConfig:
         "de forma concisa, técnica e direta. "
         "Sempre que terminar de gerar um bloco de código, adicione a string '| stopgen |' no final."
     )
+    # Override interno para respeitar a precedência da API pública sem
+    # alterar os valores ambientais globais do processo.
+    _memory_profile_override: InitVar[str | None] = None
     @staticmethod
     def _normalize_optional_text(value: str | None) -> str | None:
         if value is None:
@@ -202,7 +205,7 @@ class BridgeConfig:
         if cleaned in {"0", "false", "no"}:
             return False
         return None
-    def __post_init__(self) -> None:
+    def __post_init__(self, _memory_profile_override: str | None) -> None:
         # Aceita Path ou str e expande ~ antes de resolver aliases/ambiente.
         self.model_path = Path(self.model_path).expanduser()
         # Normaliza valores opcionais recebidos no construtor.
@@ -230,7 +233,11 @@ class BridgeConfig:
         # Perfil de memória (default|low) com overrides finos preservados por env.
         self.memory_profile = self._normalize_memory_profile(self.memory_profile)
         env_memory_profile = os.environ.get("ORN_MEMORY_PROFILE")
-        if env_memory_profile is not None:
+        if _memory_profile_override is not None:
+            self.memory_profile = self._normalize_memory_profile(
+                _memory_profile_override
+            )
+        elif env_memory_profile is not None:
             self.memory_profile = self._normalize_memory_profile(env_memory_profile)
         self._apply_memory_profile_defaults()
 
