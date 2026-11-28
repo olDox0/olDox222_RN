@@ -1,7 +1,7 @@
 # ORN Alpine Runtime — Blitz Plan
 
 **Data:** 2026-11-24  
-**Status:** execução em andamento; backend CPU genérico/nativo medido no Alpine/QEMU; integração ORN/SiCDoxBridge ainda pendente  
+**Status:** integração básica `SiCDoxBridge.ask()/shutdown()` validada nos wheels genérico e nativo; benchmark integrado EXP-012 concluído; CLI, proveniência Git e estabilidade de 20 requisições ainda pendentes  
 **Repositório:** `olDox0/olDox222_RN`  
 **Taskier:** [alpine_orn_taskier.md](alpine_orn_taskier.md)
 
@@ -152,7 +152,7 @@ A integração Python será feita nesta mesma fase, conforme a configuração ap
 - Executar um teste curto do caminho de CLI/serviço que representa o uso real pretendido.
 - Corrigir incompatibilidades Linux em módulos específicos, sem reescrever a arquitetura.
 
-**Gate B5:** ORN inicializa e realiza inferência pelo próprio bridge dentro do Alpine.
+**Gate B5 (parcial):** `SiCDoxBridge.ask()` e `shutdown()` realizam inferência no Alpine com ambos os wheels via `PYTHONPATH`. O gate completo ainda exige checkout fixado, dependências mínimas, comando CLI representativo e sequência operacional.
 
 ### B6 — Estabilidade e benchmark
 
@@ -232,3 +232,43 @@ O wheel nativo também passou no smoke test de geração e no teste de dependên
 Relatório: [alpine_qwen_cpu_simd_benchmark_2026-11-27.md](../research/alpine_qwen_cpu_simd_benchmark_2026-11-27.md).
 
 O experimento GPU continua fora do escopo do gate CPU atual, mas agora tem plano separado para execução posterior no Windows hospedeiro: [bluebaby_iris_xe_gpu_experiment_2026-11-27.md](bluebaby_iris_xe_gpu_experiment_2026-11-27.md). A VM QEMU atual não possui passthrough de GPU configurado.
+
+---
+
+## 11. Atualização de estado — 2026-11-28 / EXP-012
+
+A integração básica do Bridge passou a estar comprovada. O código em `/opt/orn-src` importou `engine.core.llm_bridge`; o teste executou `SiCDoxBridge.ask()`, verificou `stats()["model_loaded"]` e encerrou com `shutdown()` tanto com o wheel genérico quanto com o nativo.
+
+O benchmark integrado usou Qwen2.5-Coder-0.5B-Instruct Q2_K, `llama-cpp-python 0.3.38`, 2 vCPUs, 2 threads, contexto 1.024, active_window 512, batch 32, mmap ativo, temperatura 0, top_p 1 e top_k 1.
+
+Resultados agregados de três execuções por perfil:
+
+| Métrica | Genérico | Nativo |
+|---|---:|---:|
+| Prefill | 3,1345 tok/s | 60,9862 tok/s |
+| Decode | 2,4199 tok/s | 19,6436 tok/s |
+| Request média | 132,5987 s | 10,9668 s |
+| Pico RSS médio | 507,38 MiB | 631,95 MiB |
+
+O perfil nativo obteve 12,09× no tempo externo, 19,46× no prefill e 8,12× no decode. O ganho refere-se aos perfis completos de build e não pode ser atribuído exclusivamente a AVX2. Ver [EXP-012](../research/alpine_orn_bridge_perf_2026-11-28.md).
+
+### Limitações que mantêm o Blitz aberto
+
+- `/opt/orn-src` não contém `.git`; a revisão exata usada ainda não foi fixada.
+- `click` e `psutil` não estavam instalados; CLI não foi executado.
+- Não houve teste com 20 chamadas sequenciais nem carga prolongada.
+- `n_eval=126` foi observado com `max_tokens=64`; a contagem deve ser auditada contra `usage` e stop reason.
+- O acelerador efetivo do QEMU (WHPX ou TCG) não foi confirmado nesta coleta.
+- Os wheels continuam em diretórios separados e são selecionados por `PYTHONPATH`; não houve promoção ao venv principal.
+
+### Ordem de continuação
+
+1. Fixar checkout e commit do ORN em diretório separado.
+2. Fechar dependências mínimas e executar o CLI real.
+3. Auditar contagem de tokens e instrumentar `usage`/stop reason.
+4. Executar 10 prompts distintos e 20 requisições sequenciais, com telemetria de RSS, OOM, TTL e reload.
+5. Versionar benchmark JSON e repetir baseline.
+6. Só então separar flags de compilador/ISA, vCPU, threads e OpenMP em experimentos independentes.
+7. Prosseguir para Iris Xe/SYCL no Windows hospedeiro como EXP-011, sem misturar com a validação do Alpine.
+
+Plano de execução: [alpine_orn_next_steps_2026-11-28.md](alpine_orn_next_steps_2026-11-28.md).
