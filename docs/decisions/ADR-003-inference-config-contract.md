@@ -235,6 +235,38 @@ Não carregar o modelo apenas para exibir status.
 10. Windows e Alpine/Linux mantêm seleção/fallback corretos de backend; `ORN_NATIVE_BACKEND` não pode forçar um nome de biblioteca exclusivo do Windows em sistemas Linux.
 11. Testes existentes de `BridgeConfig`, catálogo, servidor e opções KV-cache continuam passando.
 
+### 5.1 Regra de implementação acompanhada de testes
+
+**Nenhuma mudança de implementação desta ADR será considerada concluída sem testes automatizados correspondentes no mesmo conjunto de commits.** A abordagem preferencial será TDD: primeiro adicionar o teste que caracteriza o contrato esperado, confirmar que ele falha pelo motivo correto e então implementar a menor mudança necessária.
+
+A cobertura será separada por responsabilidade:
+
+| Arquivo de teste | Responsabilidade |
+|---|---|
+| `tests/test_inference_config.py` | Defaults, validação, resolução de modelo, precedência entre ambiente e overrides explícitos, tradução de `InferenceConfig` para configuração interna |
+| `tests/test_inference_facade_config.py` | Injeção da configuração na sessão direct, modo auto/fallback, rejeição no modo server, status sem carregamento, uso de Bridge fake |
+| `tests/test_native_backend_selection.py` | Descoberta de biblioteca por plataforma e fallback, simulando Windows e Linux sem exigir uma DLL/SO real |
+| `tests/test_kv_cache_options.py` | Regressão das variáveis `ORN_*`, perfil low-memory, opções KV-cache e compatibilidade do servidor já existentes |
+
+Regras dos testes:
+
+1. Testes unitários de configuração e facade não podem baixar nem carregar GGUF, inicializar llama.cpp ou exigir uma DLL/SO real; devem usar mocks/fakes e diretórios temporários.
+2. Testes de precedência devem limpar e definir explicitamente as variáveis de ambiente com `monkeypatch`, para não depender da máquina do desenvolvedor.
+3. A seleção multiplataforma deve ser testada por simulação de plataforma e caminhos disponíveis, não somente executada na plataforma atual.
+4. Os testes antigos devem permanecer ativos; não substituir testes de regressão por testes novos equivalentes sem justificar a mudança.
+5. Falhas dos testes devem ser corrigidas no código, não contornadas enfraquecendo as asserções.
+6. Cada commit de implementação deve incluir os testes que cobrem o comportamento alterado e registrar o comando executado e o resultado.
+
+Sequência de validação prevista:
+
+- **Gate A — caracterização:** executar os testes atuais de `BridgeConfig`, catálogo, facade e servidor antes da alteração.
+- **Gate B — configuração:** executar `python -m pytest tests/test_inference_config.py tests/test_kv_cache_options.py -q`.
+- **Gate C — facade:** executar `python -m pytest tests/test_inference_facade_config.py tests/test_inference_config.py -q`.
+- **Gate D — regressão:** executar a suíte completa com `python -m pytest`; nenhum teste existente pode ser removido para obter aprovação.
+- **Gate E — integração de plataforma:** executar os testes relevantes em Windows e Alpine/Linux. A simulação unitária não substitui pelo menos um teste real de importação/carregamento do backend em cada ambiente suportado.
+
+Os arquivos de teste indicados são destinos propostos. Se a auditoria da árvore de testes revelar convenção já estabelecida para esses contratos, manter a convenção existente sem duplicar suites.
+
 ## 6. Fora do escopo
 
 - Implementar persistência geral de `orn config`.
