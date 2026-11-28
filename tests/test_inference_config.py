@@ -185,7 +185,7 @@ def test_environment_advanced_options_remain_available(monkeypatch) -> None:
     _clean_environment(monkeypatch)
     monkeypatch.setenv("ORN_CACHE_TYPE_K", "q8_0")
     monkeypatch.setenv("ORN_ROPE_FREQ_BASE", "10000")
-    monkeypatch.setenv("ORN_FLASH_ATTN", "off")
+    monkeypatch.setenv("ORN_FLASH_ATTN", "0")
     monkeypatch.setenv("ORN_NO_ALLOC", "0")
     monkeypatch.setenv("ORN_CONTEXT_COMPACT_RATIO", "0.7")
 
