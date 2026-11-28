@@ -1,7 +1,7 @@
 # ORN Alpine Runtime — Taskier
 
 **Data:** 2026-11-27  
-**Status:** Execução em andamento — T01, T03, T05 e T06 validadas; wheels genérico e nativo 0.3.38 compilados e testados isoladamente; benchmark CPU/SIMD concluído; integração `SiCDoxBridge.ask()` pendente; T17 (GPU Iris Xe) planejada para fase posterior  
+**Status:** integração básica `SiCDoxBridge.ask()/shutdown()` validada com wheels genérico e nativo; benchmark integrado EXP-012 concluído (3 amostras por perfil); checkout Git fixado, CLI, 20 requisições sequenciais e estabilidade prolongada ainda pendentes; T17 (GPU Iris Xe) permanece posterior  
 **Plano-mestre:** [alpine_orn_blitz.md](alpine_orn_blitz.md)
 
 ## Legenda
@@ -217,26 +217,26 @@ Dentro do Alpine:
 
 ## Sprint E — ORN no convidado
 
-### T11 — Disponibilizar o código ORN no Alpine [P1]
-- [ ] Definir fluxo de sincronização do código para o convidado (clone da branch/commit ou mecanismo já existente).
-- [ ] Fixar o commit exato usado nos testes.
-- [ ] Instalar pacote ORN no venv em modo apropriado para desenvolvimento.
-- [ ] Não copiar o venv Windows nem binários Windows para o convidado.
-- [ ] Confirmar imports centrais e comandos de diagnóstico.
+### T11 — Disponibilizar o código ORN no Alpine [P1] — parcial; checkout Git não fixado
+- [x] Confirmar árvore de código em `/opt/orn-src` e import de `engine.core.llm_bridge`.
+- [ ] Estabelecer fluxo de sincronização formal do código para o convidado.
+- [ ] Fixar o commit exato usado nos testes; a cópia atual não contém `.git`.
+- [ ] Instalar pacote ORN no venv em modo de desenvolvimento; até agora, o teste usou `PYTHONPATH`.
+- [ ] Confirmar imports centrais e comandos de diagnóstico do CLI.
 
-**Critério:** código do ORN disponível no Alpine e commit verificável.
+**Critério:** código do ORN disponível no Alpine e commit verificável. Não atribuir o EXP-012 a um commit até repetir com checkout fixado.
 
-### T12 — Validar o fallback Linux de SiCDoxBridge [P0]
-- [ ] Confirmar que `native/orn.dll` não é carregado no Alpine.
-- [ ] Verificar se o import de `NativeBackend` é seguro em Linux; proteger código estritamente Windows, caso necessário.
-- [ ] Confirmar fallback para `llama-cpp-python`.
-- [ ] Configurar caminho Linux do GGUF pelo mecanismo de configuração do ORN.
-- [ ] Aplicar parâmetros de memória específicos do experimento sem mudar defaults globais.
-- [ ] Executar `SiCDoxBridge.ask()` e `shutdown()`.
+### T12 — Validar o fallback Linux de SiCDoxBridge [P0] — caminho ask/shutdown aprovado; auditorias restantes
+- [ ] Confirmar por inspeção/trace que `native/orn.dll` não é carregado no Alpine.
+- [ ] Auditar o caminho de `NativeBackend` e os pontos estritamente Windows.
+- [x] Confirmar fallback direto para `llama-cpp-python`; log mostrou `Modo direto — carregando modelo`.
+- [x] Configurar caminho Linux explícito para o GGUF em `/opt/orn-models`.
+- [x] Aplicar parâmetros experimentais sem alterar defaults globais.
+- [x] Executar `SiCDoxBridge.ask()`, `stats()` e `shutdown()` com os wheels genérico e nativo.
 
 **Arquivo-alvo:** `engine/core/llm_bridge.py`.
 
-**Critério:** inferência pelo bridge real dentro do Alpine, não apenas pelo teste isolado da biblioteca.
+**Critério parcial:** inferência pelo Bridge real comprovada nos dois wheels via `PYTHONPATH`. CLI, proveniência da fonte e estabilidade prolongada continuam pendentes.
 
 ### T13 — Testar caminho de uso real [P1]
 - [ ] Executar um comando CLI representativo.
@@ -251,19 +251,19 @@ Dentro do Alpine:
 
 ## Sprint F — Benchmark e conclusão
 
-### T14 — Preparar benchmark controlado [P1] — comparação CPU parcial concluída
-- [ ] Reutilizar/adaptar `tests/orn_llama_deep_profiler.py` ou versionar um script específico Alpine.
-- [x] Fixar prompt, GGUF, versão do backend e parâmetros no EXP-010.
-- [x] Separar warm-up das três amostras medidas.
-- [x] Medir prefill, decode, velocidade da requisição, latência total e RSS.
-- [ ] Emitir JSON com configuração completa e resultados.
-- [x] Reportar média e mediana; desvio padrão ainda não incluído.
+### T14 — Preparar benchmark controlado [P1] — EXP-012 medido; script ainda temporário
+- [ ] Versionar/adaptar `/var/tmp/orn-bridge-bench-perf.py` como ferramenta no repositório.
+- [x] Fixar prompt, GGUF, configuração Bridge e versão dos wheels no EXP-012.
+- [x] Capturar prefill/decode via `llama_perf_context` e tempo externo por execução.
+- [x] Emitir JSON por amostra nos logs temporários.
+- [x] Calcular média, mediana e desvio padrão das três amostras por perfil.
+- [ ] Incluir warm-up explícito, configuração completa e provenance/CPU/acelerador no JSON versionado.
 
-### T15 — Executar matriz comparativa [P1] — Alpine CPU genérico/nativo concluído parcialmente
+### T15 — Executar matriz comparativa [P1] — Bridge genérico/nativo medido; matriz de build/host pendente
 - [ ] Windows com backend/versão equivalentes para comparação rigorosa.
 - [ ] Repetir exatamente o mesmo script em 1.280 MiB se a comparação de RAM for relevante.
 - [x] Alpine/QEMU com 2.048 MiB, 2 vCPUs e CPU host passthrough.
-- [x] Comparar wheel genérico e nativo no mesmo guest, modelo, prompt e parâmetros.
+- [x] Comparar wheel genérico e nativo também através de `SiCDoxBridge.ask()`, mesmo guest/modelo/configuração, com três amostras por perfil.
 - [ ] Testar 3.072 MiB somente se houver hipótese de memória a validar.
 - [ ] Confirmar o acelerador efetivo (WHPX ou TCG) durante a rodada do benchmark.
 - [ ] Manter `orn.dll` como comparação separada se não for o mesmo backend.
@@ -271,13 +271,14 @@ Dentro do Alpine:
 
 **Critério:** comparação reproduzível sem atribuir ao SO diferenças causadas pelo backend, CPU ou virtualização.
 
-### T16 — Relatório e decisão [P1] — relatório preliminar EXP-010 registrado
+### T16 — Relatório e decisão [P1] — EXP-010 e EXP-012 documentados; decisão global aguarda estabilidade
 - [x] Documentar ganhos e custo adicional de RSS dos perfis genérico/nativo.
 - [x] Separar otimização de compilação/SIMD de alegações sobre desempenho do SO.
 - [x] Registrar limitações do QEMU, backend e amostragem.
 - [x] Definir continuação pela integração ORN no Alpine e teste posterior de vCPUs/OpenMP/GPU.
-- [x] Atualizar o Blitz com resultados preliminares.
-- [ ] Finalizar decisão global após validação do `SiCDoxBridge.ask()` e estabilidade prolongada.
+- [x] Atualizar o Blitz com os resultados integrados do EXP-012.
+- [x] Registrar limitações de provenance, contagem de tokens e acelerador QEMU.
+- [ ] Finalizar decisão global após CLI, 20 requisições sequenciais e estabilidade prolongada.
 
 **Critério:** decisão técnica sustentada pelos dados.
 
@@ -351,3 +352,33 @@ O QCOW2 continua com 2 GiB virtuais. A expansão para 4 GiB é pendente de neces
 **Plano detalhado:** [bluebaby_iris_xe_gpu_experiment_2026-11-27.md](bluebaby_iris_xe_gpu_experiment_2026-11-27.md).
 
 T17 é posterior à conclusão da validação do ORN/SiCDoxBridge no Alpine. O QEMU atual não tem passthrough de GPU configurado; o primeiro ensaio SYCL deve ser no Windows hospedeiro.
+
+---
+
+## Atualização de integração — 2026-11-28 / EXP-012
+
+### Evidência concluída
+- [x] `/opt/orn-src` disponibilizou módulos ORN suficientes para importar `BridgeConfig` e `SiCDoxBridge`; o diretório não contém `.git`, portanto a revisão testada não está fixada.
+- [x] Wheel genérico 0.3.38: import, load, `ask()`, `stats()` e `shutdown()` passaram.
+- [x] Wheel nativo 0.3.38: import, load, `ask()`, `stats()` e `shutdown()` passaram depois de habilitar CPU host no QEMU.
+- [x] Benchmark integrado concluído com três amostras por perfil.
+- [x] Métricas internas de `llama_perf_context` foram capturadas.
+
+**Resumo EXP-012:** prefill agregado 3,1345 vs. 60,9862 tok/s; decode 2,4199 vs. 19,6436 tok/s; tempo externo médio 132,5987 vs. 10,9668 s; pico RSS médio 507,38 vs. 631,95 MiB (genérico vs. nativo). Atribuir o ganho ao perfil completo de compilação, não exclusivamente ao AVX2.
+
+**Auditoria pendente:** `n_eval=126` apareceu apesar de `max_tokens=64`; cruzar contador com `resp["usage"]`, limite efetivo e stop reason.
+
+### Próxima sequência P0
+1. Criar clone limpo em diretório separado, fixar commit e comparar os arquivos do Bridge com a cópia testada.
+2. Mapear dependências mínimas; `click` e `psutil` não estavam instalados no venv, e o CLI não foi testado.
+3. Executar comando CLI representativo.
+4. Executar 10 prompts distintos e depois 20 requisições sequenciais com modelo residente; registrar RSS, reload, memoização, TTL e OOM.
+
+### Próxima sequência P1/P2
+1. Versionar o script de benchmark e JSON por execução.
+2. Auditar contagem de tokens e `finish_reason`.
+3. Separar `-O2/-O3`, ISA x86-64 genérica, x86-64-v3 e `-march=native` em builds controlados.
+4. Testar 4 vCPUs, threads e OpenMP em experimentos separados.
+5. Manter GPU Iris Xe/SYCL como trilha posterior no Windows hospedeiro.
+
+Plano detalhado: [alpine_orn_next_steps_2026-11-28.md](alpine_orn_next_steps_2026-11-28.md). Relatório: [alpine_orn_bridge_perf_2026-11-28.md](../research/alpine_orn_bridge_perf_2026-11-28.md).
