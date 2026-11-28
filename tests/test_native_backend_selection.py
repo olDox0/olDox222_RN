@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -27,7 +28,7 @@ def test_native_library_discovery_uses_platform_name(
     library.touch()
 
     monkeypatch.setattr(llm_bridge, "__file__", str(source_dir / "llm_bridge.py"))
-    monkeypatch.setattr(llm_bridge.os, "name", os_name)
+    monkeypatch.setattr(llm_bridge, "os", SimpleNamespace(name=os_name))
     monkeypatch.setattr(llm_bridge.sys, "platform", platform)
 
     assert llm_bridge._find_native_library() == library
