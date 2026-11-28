@@ -169,3 +169,12 @@ A etapa ORN no Alpine será considerada estabilizada quando:
 - o wheel nativo estiver escolhido por decisão documentada, mantendo o genérico disponível como fallback.
 
 Até lá, o EXP-012 é evidência de integração básica e performance, não uma declaração de portabilidade completa para produção.
+
+## 5. Transição para a fase de produto
+
+Este plano continua responsável pelos gates específicos do laboratório Alpine/SiCDoxBridge: checkout reproduzível, CLI, auditoria de métricas e estabilidade. A fase mais ampla de consolidação da plataforma passa a ser acompanhada pelo Blitz de Runtime Hardening.
+
+- [ORN Runtime Hardening — Blitz de desenvolvimento](orn_runtime_hardening_blitz_2026-11-28.md)
+- [Rascunho de arquitetura e contratos](orn_runtime_hardening_design_draft_2026-11-28.md)
+
+O Runtime Hardening não substitui os testes Alpine pendentes; utiliza-os como evidência e como ambiente de homologação. Nenhuma refatoração ampla deve começar antes do baseline RH-00 e da decisão arquitetural RH-01.
