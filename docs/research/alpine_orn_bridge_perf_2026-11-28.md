@@ -158,9 +158,9 @@ O throughput abaixo é calculado como soma dos tokens reportados dividida pela s
 | Decode | 2,4199 tok/s | **19,6436 tok/s** | **8,12×** |
 | Tempo externo médio | 132,5987 s | **10,9668 s** | **12,09×** |
 | Tempo de avaliação interno médio | 132,1442 s | **10,5300 s** | **12,55×** |
-| Carregamento médio | 0,5440 s | 0,7053 s | — |
+| Carregamento médio | 0,6956 s | 0,7053 s | — |
 | Diferença externa menos avaliação interna | 0,4545 s | 0,4368 s | — |
-| Pico RSS médio | 507,38 MiB | 631,95 MiB | +24,6% no nativo |
+| Pico RSS médio | 507,38 MiB | 632,15 MiB | +24,6% no nativo |
 
 A diferença externa menos avaliação interna é uma estimativa agregada. Ela inclui qualquer operação fora dos dois temporizadores de avaliação e **não deve ser interpretada como overhead exclusivo do Python/ORN**.
 
@@ -204,7 +204,7 @@ Ainda não está estabelecido se `n_eval` nessa versão representa a contagem de
 
 1. O perfil nativo reduziu o tempo externo médio de 132,60 s para 10,97 s, cerca de 91,7% de redução.
 2. O throughput agregado de prefill foi aproximadamente 19,46 vezes maior; o de decode, 8,12 vezes maior.
-3. O pico RSS aumentou cerca de 124,6 MiB (24,6%).
+3. O pico RSS aumentou cerca de 124,77 MiB (24,6%).
 4. A diferença média entre o tempo externo e a avaliação interna foi semelhante nos perfis, cerca de 0,45 s. Isto aponta para o backend de avaliação como principal fonte da diferença observada, mas não isola exclusivamente o custo do Python.
 5. O backend nativo é um perfil completo de compilação. O ganho não pode ser atribuído apenas ao AVX2: `-O3`, `-march=native`, `-mtune=native`, `GGML_NATIVE` e as opções do GGML diferem do perfil genérico.
 6. Este resultado não prova que Alpine seja mais rápido que Windows. Ambos os perfis foram medidos no mesmo Alpine/QEMU.
