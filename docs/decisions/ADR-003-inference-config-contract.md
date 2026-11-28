@@ -1,6 +1,6 @@
 # RH-ADR-03 — Contrato público de configuração da inferência
 
-**Estado:** Proposta para revisão; não aprovada para implementação  
+**Estado:** Aprovada para implementação  
 **Data:** 2026-11-28  
 **Branch de referência:** `linux-alpine-sicdox-bridge`  
 **Baseline inspecionada:** `0778dbf`  
@@ -278,4 +278,4 @@ Os arquivos de teste indicados são destinos propostos. Se a auditoria da árvor
 
 ---
 
-**Esta proposta define a direção do contrato. Não altera código de execução e não declara a API implementada.**
+**Contrato aprovado para implementação. A API será considerada implementada somente após os commits de código acompanhados dos testes previstos nesta ADR.**
