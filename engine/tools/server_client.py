@@ -24,8 +24,16 @@ def is_server_online() -> bool:
 def status() -> dict[str, Any] | None:
     return _raw_query(b"STATUS\n")
 
-def query(prompt: str, max_tokens: int = 4096) -> dict[str, Any] | None:
-    payload = (json.dumps({"prompt": prompt, "max_tokens": max_tokens}) + "\n").encode("utf-8")
+def query(
+    prompt: str,
+    max_tokens: int = 4096,
+    *,
+    system_hint: str | None = None,
+) -> dict[str, Any] | None:
+    request = {"prompt": prompt, "max_tokens": max_tokens}
+    if system_hint:
+        request["system_hint"] = system_hint
+    payload = (json.dumps(request) + "\n").encode("utf-8")
     return _raw_query(payload)
 
 def ask(prompt: str, max_tokens: int = 4096) -> str | None:
