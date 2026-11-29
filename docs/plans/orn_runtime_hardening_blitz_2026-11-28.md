@@ -176,9 +176,13 @@ A primeira branch de implementação havia sido criada sobre `main`, que divergi
 
 A integração preserva a API `InferenceConfig` da facade e a continuação de geração por `finish_reason="length"` existente no bridge Alpine. Foram portados o lifecycle da facade, o cancelamento determinístico do streaming nativo, a limpeza de backend nativo parcialmente carregado, o encaminhamento de `system_hint` e a suíte de 14 testes de lifecycle.
 
-**Evidência ainda não transferível:** os 14 testes passaram na primeira branch, baseada em `main`; isso não valida automaticamente esta branch integrada. A suíte completa executada naquela branch coletou 128 testes e teve 111 aprovados/17 falhas, portanto não é baseline comparável à linha Alpine, que no checkout local do usuário coletava 181 testes.
+**Primeira validação na linha Alpine integrada (Windows / Python 3.12.4):**
 
-**Próximo gate:** nesta branch integrada, executar:
+- Testes focados: 52 coletados, 51 aprovados e 1 falha por ausência do import `threading` em `native_backend.py`. A importação foi adicionada em commit posterior; a repetição ainda está pendente.
+- Suíte completa: 195 coletados, 179 aprovados e 16 falhas. Quinze falhas são as mesmas observadas no baseline local da branch Alpine (181 testes, 166 aprovados/15 falhas). A décima sexta falha corresponde ao import ausente, já corrigido no branch remoto.
+- O teste de continuação do bridge (`finish_reason="length"`) passou nesta execução; a integração preservou o comportamento Alpine existente.
+
+**Próximo gate:** após atualizar o checkout para o commit da correção, repetir os testes focados e a suíte completa. Espera-se que a falha do import desapareça; qualquer alteração na contagem deve ser analisada, não presumida.
 1. `python -m pytest tests/test_inference_facade_lifecycle.py tests/test_inference_facade_config.py -q`
 2. `python -m pytest tests/ -q`
 
