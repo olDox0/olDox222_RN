@@ -83,6 +83,13 @@ class InferenceFacade:
             )
             if out is not None:
                 return out
+            if self._prefer != "auto":
+                raise RuntimeError(
+                    "servidor selecionado não respondeu; fallback automático desativado"
+                )
+            logger.warning(
+                "[FACADE] Servidor indisponível; fallback para direct (prefer=auto)."
+            )
             mode = self._fallback_direct()
 
         if mode == "direct":
@@ -269,7 +276,13 @@ class InferenceFacade:
                 max_tokens=max_tokens,
                 system_hint=system_hint,
             )
-            if response is None or response.get("error"):
+            if response is None:
+                logger.warning("[FACADE] Server não retornou resposta.")
+                return None
+            if response.get("error"):
+                logger.warning(
+                    "[FACADE] Server retornou erro: %s", response.get("error")
+                )
                 return None
             return str(response.get("output", ""))
         except Exception as exc:
