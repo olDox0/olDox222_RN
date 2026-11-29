@@ -649,10 +649,10 @@ def _handle(conn: socket.socket) -> None:
                 return
 
             output, elapsed = _infer(
-            prompt,
-            max_tokens,
-            system_hint=str(req_data.get("system_hint") or "") or None,
-        )
+                prompt,
+                max_tokens,
+                system_hint=str(req_data.get("system_hint") or "") or None,
+            )
             with _lock:
                 _stats["total_tokens"] += max_tokens
                 _stats["total_elapsed_s"] += elapsed
