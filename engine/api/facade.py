@@ -38,6 +38,7 @@ class InferenceFacade:
         self._bridge: Any = None
         self._probed = False
         self._closed = False
+        self._closing = False
 
         # _infer_lock protege Bridge, contexto, inferência, streaming e shutdown.
         # _state_lock protege somente o estado lógico da facade.
@@ -153,11 +154,13 @@ class InferenceFacade:
         mode = self._resolve()
         with self._state_lock:
             closed = self._closed
+            closing = self._closing
 
         info: dict[str, Any] = {
             "facade_mode": mode,
             "prefer": self._prefer,
             "closed": closed,
+            "closing": closing,
         }
 
         if mode == "server":
@@ -192,19 +195,27 @@ class InferenceFacade:
         return info
 
     def shutdown(self) -> None:
-        """Fecha a sessão própria uma única vez, aguardando operações diretas."""
+        """Fecha a sessão própria e bloqueia novas operações imediatamente."""
+        # Marca o fechamento antes de esperar pelo lock: novas chamadas não
+        # podem entrar na fila e prolongar indefinidamente o shutdown.
+        with self._state_lock:
+            if self._closed:
+                return
+            self._closing = True
+
         with self._infer_lock:
             with self._state_lock:
                 if self._closed:
                     return
 
                 self._closed = True
+                self._closing = False
                 self._probed = True
                 self._mode = "offline"
                 bridge = self._bridge
                 self._bridge = None
 
-            # Em modo server não existe Bridge local e nenhum stop remoto é enviado.
+            # Em modo server não existe Bridge local; não envia stop remoto.
             if bridge is not None:
                 try:
                     bridge.shutdown()
@@ -215,12 +226,12 @@ class InferenceFacade:
 
     def _assert_open(self) -> None:
         with self._state_lock:
-            if self._closed:
-                raise RuntimeError("InferenceFacade encerrada")
+            if self._closed or self._closing:
+                raise RuntimeError("InferenceFacade encerrada ou em encerramento")
 
     def _resolve(self) -> Mode:
         with self._state_lock:
-            if self._closed:
+            if self._closed or self._closing:
                 return "offline"
             if self._probed:
                 return self._mode
@@ -233,7 +244,7 @@ class InferenceFacade:
         online = self._server_online()
 
         with self._state_lock:
-            if self._closed:
+            if self._closed or self._closing:
                 return "offline"
             if not self._probed:
                 if prefer == "server":
@@ -253,8 +264,8 @@ class InferenceFacade:
 
     def _fallback_direct(self) -> Mode:
         with self._state_lock:
-            if self._closed:
-                raise RuntimeError("InferenceFacade encerrada")
+            if self._closed or self._closing:
+                raise RuntimeError("InferenceFacade encerrada ou em encerramento")
             self._mode = "direct"
             self._probed = True
             return self._mode
