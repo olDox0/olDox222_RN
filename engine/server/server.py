@@ -239,14 +239,22 @@ def _load_model() -> None:
 
 
 @orn_probe(category="exec", critical=True, probe_name="server.infer")
-def _infer(prompt: str, max_tokens: int) -> tuple[str, float]:
+def _infer(
+    prompt: str,
+    max_tokens: int,
+    system_hint: str | None = None,
+) -> tuple[str, float]:
     if (_llm is None and _native is None) or _cfg is None:
         raise RuntimeError("Modelo nao carregado.")
+
+    effective_system_prompt = _cfg.system_prompt
+    if system_hint:
+        effective_system_prompt = f"{effective_system_prompt}\n{system_hint}"
 
     if _native is not None:
         t0 = time.monotonic()
 
-        system_block = f"<|im_start|>system\n{_cfg.system_prompt}<|im_end|>\n"
+        system_block = f"<|im_start|>system\n{effective_system_prompt}<|im_end|>\n"
         asst_block   = "<|im_start|>assistant\n"
 
         # Estimativa conservadora: 3 chars ≈ 1 token (pt-BR + código)
@@ -279,7 +287,7 @@ def _infer(prompt: str, max_tokens: int) -> tuple[str, float]:
     prompt_input = None
 
     # Tenta usar os tokens pré-calculados (Prompt Caching) para pular processamento
-    if _system_tokens is not None:
+    if _system_tokens is not None and not system_hint:
         try:
             user_str = f"<|im_start|>user\n{prompt}<|im_end|>\n<|im_start|>assistant\n"
             try:
@@ -293,7 +301,7 @@ def _infer(prompt: str, max_tokens: int) -> tuple[str, float]:
     # Fallback caso a tokenização manual falhe
     if prompt_input is None:
         prompt_input = (
-            f"<|im_start|>system\n{_cfg.system_prompt}<|im_end|>\n"
+            f"<|im_start|>system\n{effective_system_prompt}<|im_end|>\n"
             f"<|im_start|>user\n{prompt}<|im_end|>\n"
             f"<|im_start|>assistant\n"
         )
@@ -326,7 +334,7 @@ def _infer(prompt: str, max_tokens: int) -> tuple[str, float]:
             # Se a versão do llama-cpp-python não aceitar lista de tokens, faz fallback seguro pra string
             if isinstance(prompt_input, list):
                 fallback_str = (
-                    f"<|im_start|>system\n{_cfg.system_prompt}<|im_end|>\n"
+                    f"<|im_start|>system\n{effective_system_prompt}<|im_end|>\n"
                     f"<|im_start|>user\n{prompt}<|im_end|>\n"
                     f"<|im_start|>assistant\n"
                 )
@@ -640,7 +648,11 @@ def _handle(conn: socket.socket) -> None:
                 conn.sendall(_json_line({"event": "done", "output": output, "elapsed_s": elapsed, "error": None}))
                 return
 
-            output, elapsed = _infer(prompt, max_tokens)
+            output, elapsed = _infer(
+            prompt,
+            max_tokens,
+            system_hint=str(req_data.get("system_hint") or "") or None,
+        )
             with _lock:
                 _stats["total_tokens"] += max_tokens
                 _stats["total_elapsed_s"] += elapsed
