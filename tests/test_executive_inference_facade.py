@@ -1,10 +1,8 @@
 from __future__ import annotations
 
-import sys
 import types
 from pathlib import Path
 
-import pytest
 
 sys.modules.setdefault(
     "engine.telemetry.forensic",
@@ -217,3 +215,26 @@ def test_audit_uses_facade_instead_of_server_client_or_bridge(
     prompt, request = facade.ask_calls[0]
     assert "value = 1" in prompt
     assert request == {"max_tokens": 91}
+
+
+def test_code_assembler_receives_facade_as_inference_client(monkeypatch) -> None:
+    import engine.thinking.assembler as assembler_module
+
+    facade = FakeFacade()
+    captured = {}
+
+    class FakeAssembler:
+        def __init__(self, inference, validator) -> None:
+            captured["inference"] = inference
+            captured["validator"] = validator
+
+    validator = FakeValidator()
+    executive = SiCDoxExecutive(facade=facade)
+    monkeypatch.setattr(assembler_module, "CodeAssembler", FakeAssembler)
+    monkeypatch.setattr(executive, "_get_validator", lambda: validator)
+
+    assembler = executive._get_assembler()
+
+    assert isinstance(assembler, FakeAssembler)
+    assert captured["inference"] is facade
+    assert captured["validator"] is validator
