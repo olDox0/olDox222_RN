@@ -165,6 +165,25 @@ Implementado nesta etapa:
 **Não concluído:** configuração pública (RH-ADR-03), migração do Executive/InferQueue, interfaces estruturais de code hook/assembler, ownership de WebServer/TaskRunner, drenagem do `orn-server` e migração do `diff_engine`. ADR-002 continua sendo uma decisão arquitetural aceita, com implementação global pendente.
 
 
+
+### Checkpoint de integração com a linha Alpine — 2026-11-29
+
+**Branch:** `feat/runtime-ownership-stage-1-alpine`  
+**Base:** `linux-alpine-sicdox-bridge`  
+**Estado:** código da Etapa 1 portado; validação local pendente.
+
+A primeira branch de implementação havia sido criada sobre `main`, que divergiu da linha Alpine e não continha parte dos testes e ajustes recentes. Para evitar sobrescrever trabalho da linha Alpine, foi criada esta branch separada a partir de `linux-alpine-sicdox-bridge`.
+
+A integração preserva a API `InferenceConfig` da facade e a continuação de geração por `finish_reason="length"` existente no bridge Alpine. Foram portados o lifecycle da facade, o cancelamento determinístico do streaming nativo, a limpeza de backend nativo parcialmente carregado, o encaminhamento de `system_hint` e a suíte de 14 testes de lifecycle.
+
+**Evidência ainda não transferível:** os 14 testes passaram na primeira branch, baseada em `main`; isso não valida automaticamente esta branch integrada. A suíte completa executada naquela branch coletou 128 testes e teve 111 aprovados/17 falhas, portanto não é baseline comparável à linha Alpine, que no checkout local do usuário coletava 181 testes.
+
+**Próximo gate:** nesta branch integrada, executar:
+1. `python -m pytest tests/test_inference_facade_lifecycle.py tests/test_inference_facade_config.py -q`
+2. `python -m pytest tests/ -q`
+
+Não migrar Executive, InferQueue, WebServer ou TaskRunner até resolver as falhas novas e classificar as falhas preexistentes na linha Alpine.
+
 ### RH-02 — Configuração, modelo e capacidades da máquina [P0]
 
 **Objetivo:** tornar configuração e seleção de modelo explícitas e inspecionáveis.
