@@ -32,12 +32,12 @@ import re, time, functools, sys, os
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-if TYPE_CHECKING:
-    from engine.api.facade import InferenceFacade
-
 from engine.telemetry.forensic import emit_forensic_log
 from engine.thinking.code_hook import apply_code_hook     # Argos
 from engine.thinking.drawer_router import DrawerRouter
+
+if TYPE_CHECKING:
+    from engine.api.facade import InferenceFacade
 
 # ---------------------------------------------------------------------------
 # Tipos de contrato (OSL-7)
