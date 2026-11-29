@@ -6,6 +6,7 @@ Chama orn.dll diretamente via ctypes — sem overhead do llama-cpp-python.
 import os
 import sys
 import time
+import threading
 
 from ctypes import CFUNCTYPE, cdll, c_char_p, c_int, c_void_p, create_string_buffer
 from pathlib import Path
