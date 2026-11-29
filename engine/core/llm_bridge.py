@@ -919,6 +919,12 @@ class SiCDoxBridge:
                     self._native.load()
                 except Exception as exc:
                     print(f"[ORN-NATIVE] falha ao carregar: {exc} — fallback Python")
+                    failed_backend = self._native
+                    if failed_backend is not None:
+                        try:
+                            failed_backend.shutdown()
+                        except Exception as close_exc:
+                            print(f"[ORN-NATIVE] falha ao liberar backend parcial: {close_exc}")
                     self._native = None
                     self._native_disabled = True
                     # Evita tentar a mesma biblioteca novamente em _load().
@@ -969,6 +975,12 @@ class SiCDoxBridge:
                 return
             except Exception as e:
                 print(f"  [!] Falha no Backend Nativo, caindo pro Python. Erro: {e}")
+                failed_backend = self._native
+                if failed_backend is not None:
+                    try:
+                        failed_backend.shutdown()
+                    except Exception as close_exc:
+                        print(f"  [!] Falha ao liberar backend nativo parcial: {close_exc}")
                 self._native = None
 
         # 2. Instanciação única via llama-cpp-python
