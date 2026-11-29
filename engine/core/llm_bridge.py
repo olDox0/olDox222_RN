@@ -804,20 +804,30 @@ class SiCDoxBridge:
             oldest = self._memo_order.popleft()
             self._memo.pop(oldest, None)
     def shutdown(self) -> None:
-        """Libera modelo da RAM. Idempotente."""
-        if self._llm is not None:
+        """Libera todos os backends próprios. Seguro para chamadas repetidas."""
+        llm = self._llm
+        native = self._native
+
+        # Cada backend é encerrado independentemente: falha no close Python
+        # não pode impedir a liberação da DLL nativa, nem vice-versa.
+        if llm is not None:
             try:
-                self._llm.close()
-            except Exception as e:
-                import sys as _dox_sys, os as _dox_os
-                exc_type, exc_obj, exc_tb = _dox_sys.exc_info()
-                f_name = _dox_os.path.split(exc_tb.tb_frame.f_code.co_filename)[1] if exc_tb else "Unknown"
-                line_n = exc_tb.tb_lineno if exc_tb else 0
-                print(f"\033[1;34m[ FORENSIC ]\033[0m \033[1mFile: {f_name} | L: {line_n} | Func: _analyze_layer\033[0m\n\033[31m  ■ Type: {type(e).__name__} | Value: {e}\033[0m")
-            self._llm = None
+                llm.close()
+            except Exception:
+                logger.exception("[BRIDGE] Falha ao fechar backend Python")
+            finally:
+                self._llm = None
+
+        if native is not None:
+            try:
+                native.shutdown()
+            except Exception:
+                logger.exception("[BRIDGE] Falha ao fechar backend nativo")
+            finally:
+                self._native = None
 
         self._load_time = None
-        # ContextWindow preservada para retomada de sessão.
+        # ContextWindow preservada para retomada da sessão.
     def clear_context(self) -> None:
         """Limpa histórico de contexto sem descarregar o modelo."""
         self._ctx.clear()
@@ -827,7 +837,13 @@ class SiCDoxBridge:
         if self._load_time is not None:
             elapsed = round(time.monotonic() - self._load_time, 1)
         return {
-            "model_loaded":      self._llm is not None,
+            "model_loaded": (
+                self._llm is not None
+                or (
+                    self._native is not None
+                    and bool(getattr(self._native, "_ready", False))
+                )
+            ),
             "model_path":        str(self._cfg.model_path),
             "loaded_since_s":    elapsed,   # segundos desde o load (None = descarregado)
             "context":           self._ctx.stats(),
@@ -877,6 +893,10 @@ class SiCDoxBridge:
                     self._native.load()
                 except Exception as exc:
                     print(f"[ORN-NATIVE] falha ao carregar: {exc} — fallback Python")
+                    try:
+                        self._native.shutdown()
+                    except Exception:
+                        logger.exception("[BRIDGE] Falha ao limpar native após erro de load")
                     self._native = None
                     # cai no caminho Python abaixo
                 else:
@@ -922,6 +942,10 @@ class SiCDoxBridge:
                 return
             except Exception as e:
                 print(f"  [!] Falha no Backend Nativo, caindo pro Python. Erro: {e}")
+                try:
+                    self._native.shutdown()
+                except Exception:
+                    logger.exception("[BRIDGE] Falha ao limpar native após erro de load")
                 self._native = None
 
         # 2. Instanciação única via llama-cpp-python

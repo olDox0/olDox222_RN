@@ -2,8 +2,8 @@
 
 **Versão do plano:** 0.1 — rascunho para revisão  
 **Data:** 2026-11-28  
-**Fase:** pós-prova de conceito / pré-implementação  
-**Estado:** planejamento; nenhuma alteração de código autorizada por este documento  
+**Fase:** implementação incremental / RH-01  
+**Estado:** RH-01 em execução; Etapa 1 implementada em branch isolada, validação pendente  
 **Desenho associado:** [Rascunho de arquitetura e contratos](orn_runtime_hardening_design_draft_2026-11-28.md)  
 **Evidência técnica:** [EXP-012 — SiCDoxBridge no Alpine/QEMU](../research/alpine_orn_bridge_perf_2026-11-28.md)  
 **Experimento de backend:** [EXP-010 — CPU genérico vs. otimizado](../research/alpine_qwen_cpu_simd_benchmark_2026-11-27.md)
@@ -142,6 +142,28 @@ Tarefas:
 **Entregáveis:** ADR-001 e ADR-002 aceitos para arquitetura; implementação e testes continuam pendentes.
 
 **Gate RH-01:** fluxo principal e propriedade dos recursos documentados, sem segunda API pública ou duplicação de fila/lock.
+
+### Checkpoint de implementação — 2026-11-29
+
+**Branch:** `feat/runtime-ownership-stage-1`  
+**Escopo:** Etapa 1 — facade e ciclo de vida local/remoto; Executive, CLI, TaskRunner e WebServer ainda não foram migrados.
+
+Implementado nesta etapa:
+
+- `InferenceFacade.ask()` aceita `token_hint` e `system_hint`; o hint de sistema atravessa também o cliente TCP e é aplicado por requisição no servidor.
+- `ask()`, streaming direto, fallback síncrono de streaming, `clear_context()` e `shutdown()` usam o mesmo lock da sessão direta.
+- O shutdown marca a facade como em encerramento antes de aguardar a inferência ativa, rejeita novas operações, fecha a Bridge própria e é idempotente.
+- O modo `server` permanece cliente: shutdown local não envia comando para encerrar o processo remoto.
+- Fallback para `direct` após falha do servidor só ocorre com `prefer="auto"`; seleção explícita `prefer="server"` retorna erro.
+- `status()` não cria Bridge; consulta as estatísticas da Bridge apenas quando ela já existe.
+- `SiCDoxBridge.shutdown()` fecha backend Python e backend nativo independentemente; o status reconhece o backend nativo como carregado.
+- Fechar o gerador de streaming nativo sinaliza cancelamento pelo callback C e aguarda o worker terminar antes de liberar a sessão.
+- Criada a suíte `tests/test_inference_facade_lifecycle.py` para contratos, concorrência, fallback, cancelamento e shutdown.
+
+**Validação pendente:** os testes ainda não foram executados neste ambiente. A tentativa de checkout local falhou por indisponibilidade de DNS; portanto, não há resultado de `pytest` a declarar. Próximo gate: executar primeiro a suíte nova, depois a suíte completa, corrigir regressões e só então migrar o Executive.
+
+**Não concluído:** configuração pública (RH-ADR-03), migração do Executive/InferQueue, interfaces estruturais de code hook/assembler, ownership de WebServer/TaskRunner, drenagem do `orn-server` e migração do `diff_engine`. ADR-002 continua sendo uma decisão arquitetural aceita, com implementação global pendente.
+
 
 ### RH-02 — Configuração, modelo e capacidades da máquina [P0]
 
