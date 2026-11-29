@@ -187,6 +187,8 @@ def test_shutdown_waits_for_active_direct_call_and_is_idempotent():
     )
     shutdown_thread.start()
     assert not shutdown_done.wait(0.05)
+    with pytest.raises(RuntimeError, match="encerrada"):
+        facade.ask("must be rejected while shutdown waits")
 
     release.set()
     infer_thread.join(timeout=2)
