@@ -380,22 +380,30 @@ class InferenceFacade:
             started_at = time.monotonic()
             index = 0
             chunks: list[str] = []
+            stream_iter = iter(stream_fn(prompt, max_tokens=max_tokens))
 
             try:
-                for piece in stream_fn(prompt, max_tokens=max_tokens):
-                    if not piece:
-                        continue
-                    chunks.append(piece)
-                    yield StreamEvent(
-                        kind="chunk",
-                        delta=piece,
-                        chunk_idx=index,
-                    )
-                    index += 1
-            except Exception as exc:
-                logger.exception("[FACADE] Erro durante streaming direct")
-                yield StreamEvent(kind="error", error=str(exc))
-                return
+                try:
+                    for piece in stream_iter:
+                        if not piece:
+                            continue
+                        chunks.append(piece)
+                        yield StreamEvent(
+                            kind="chunk",
+                            delta=piece,
+                            chunk_idx=index,
+                        )
+                        index += 1
+                except Exception as exc:
+                    logger.exception("[FACADE] Erro durante streaming direct")
+                    yield StreamEvent(kind="error", error=str(exc))
+                    return
+            finally:
+                # Não dependa da finalização implícita do iterador filho:
+                # fechar a facade deve fechar o gerador da Bridge agora.
+                close_stream = getattr(stream_iter, "close", None)
+                if callable(close_stream):
+                    close_stream()
 
             elapsed = round(time.monotonic() - started_at, 2)
             output = "".join(chunks)
