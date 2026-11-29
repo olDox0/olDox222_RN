@@ -9,6 +9,7 @@ import pytest
 
 from engine.api.facade import InferenceFacade
 from engine.core.llm_bridge import SiCDoxBridge
+from engine.core.native_backend import NativeBackend
 from engine.tools import server_client
 
 
@@ -263,3 +264,42 @@ def test_bridge_shutdown_closes_python_and_native_backends_even_if_python_fails(
     assert bridge._llm is None
     assert bridge._native is None
     assert bridge._load_time is None
+
+
+
+def test_native_stream_close_signals_callback_and_joins_worker():
+    class FakeCFunction:
+        argtypes = None
+        restype = None
+
+        def __init__(self):
+            self.done = threading.Event()
+            self.callback_result = None
+
+        def __call__(self, prompt, max_tokens, callback, user_data):
+            callback(b"A", 1, None)
+            time.sleep(0.05)
+            self.callback_result = callback(b"B", 1, None)
+            self.done.set()
+            return 0
+
+    native_fn = FakeCFunction()
+
+    class FakeLibrary:
+        orn_infer_stream = native_fn
+
+    backend = NativeBackend.__new__(NativeBackend)
+    backend._ready = True
+    backend._n_ctx = 1024
+    backend._n_threads = 1
+    backend._model_path = "fake-model.gguf"
+    backend._lib = FakeLibrary()
+
+    stream = backend.stream("prompt", max_tokens=32)
+    assert next(stream) == "A"
+
+    stream.close()
+
+    assert native_fn.done.wait(1)
+    # O callback retornou 1, sinal definido pela API C como interrupção.
+    assert native_fn.callback_result == 1
