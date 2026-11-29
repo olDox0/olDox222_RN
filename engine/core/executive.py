@@ -12,7 +12,7 @@ God: Zeus — controla permissões e decisões globais do sistema.
 Fluxo MVP (think):
   CLI → process_goal("think", prompt)
        → _run_think()
-       → Bridge.ask()
+       → InferenceFacade.ask()
        → Validator.validar_output()
        → GoalResult → CLI
 
