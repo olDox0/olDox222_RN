@@ -176,11 +176,18 @@ A primeira branch de implementação havia sido criada sobre `main`, que divergi
 
 A integração preserva a API `InferenceConfig` da facade e a continuação de geração por `finish_reason="length"` existente no bridge Alpine. Foram portados o lifecycle da facade, o cancelamento determinístico do streaming nativo, a limpeza de backend nativo parcialmente carregado, o encaminhamento de `system_hint` e a suíte de 14 testes de lifecycle.
 
-**Primeira validação na linha Alpine integrada (Windows / Python 3.12.4):**
+**Validação concluída na linha Alpine integrada (Windows / Python 3.12.4):**
 
-- Testes focados: 52 coletados, 51 aprovados e 1 falha por ausência do import `threading` em `native_backend.py`. A importação foi adicionada em commit posterior; a repetição ainda está pendente.
-- Suíte completa: 195 coletados, 179 aprovados e 16 falhas. Quinze falhas são as mesmas observadas no baseline local da branch Alpine (181 testes, 166 aprovados/15 falhas). A décima sexta falha corresponde ao import ausente, já corrigido no branch remoto.
-- O teste de continuação do bridge (`finish_reason="length"`) passou nesta execução; a integração preservou o comportamento Alpine existente.
+- Testes focados: `tests/test_inference_facade_lifecycle.py`, `tests/test_inference_facade_config.py` e `tests/test_inference_config.py`: **52 aprovados, 0 falhas**.
+- Suíte completa: **195 coletados, 180 aprovados, 15 falhas**.
+- Baseline medido na branch Alpine antes da integração: **181 coletados, 166 aprovados, 15 falhas**.
+- As 15 falhas da suíte completa são as mesmas observadas no baseline. Os 14 testes novos foram aprovados, portanto não foi detectada regressão adicional.
+- A falha inicial de `threading` no streaming nativo foi corrigida; `test_native_stream_close_signals_callback_and_joins_worker` passou na repetição.
+- O teste de continuação de geração por `finish_reason="length"` também passou nesta branch, preservando o comportamento que já existia na linha Alpine.
+
+**Conclusão do gate da Etapa 1:** validado no ambiente Windows/Python 3.12.4 para os testes focados e para a suíte atual, sem aumento das falhas existentes. As 15 falhas remanescentes permanecem fora do escopo das alterações da Etapa 1 e devem ser acompanhadas separadamente.
+
+**Próximo estágio:** iniciar a migração do Executive e a retirada da serialização duplicada por `InferQueue`, mantendo a facade como fronteira única e adicionando testes específicos antes de alterar os fluxos de produção.
 
 **Próximo gate:** após atualizar o checkout para o commit da correção, repetir os testes focados e a suíte completa. Espera-se que a falha do import desapareça; qualquer alteração na contagem deve ser analisada, não presumida.
 1. `python -m pytest tests/test_inference_facade_lifecycle.py tests/test_inference_facade_config.py -q`
