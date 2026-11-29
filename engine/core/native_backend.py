@@ -85,10 +85,15 @@ class NativeBackend:
         self._ready = True
 
     def shutdown(self) -> None:
-        if self._lib and self._ready:
-            self._lib.orn_free()
-        self._lib  = None
-        self._ready = False
+        lib = self._lib
+        ready = self._ready
+        try:
+            if lib is not None and ready:
+                lib.orn_free()
+        finally:
+            # Estado local liberado mesmo se orn_free falhar.
+            self._lib = None
+            self._ready = False
 
     # ------------------------------------------------------------------
     # Inferência — mesma assinatura de retorno que _call_engine()
@@ -162,53 +167,67 @@ class NativeBackend:
     def stream(self, prompt: str, max_tokens: int):
         if not self._ready:
             raise RuntimeError("NativeBackend não inicializado.")
-        #_MAX_PROMPT_CHARS = (8192 - max_tokens - 64) * 3
         _MAX_PROMPT_CHARS = max(500, (self._n_ctx - max_tokens - 64) * 3)
         if _MAX_PROMPT_CHARS > 0 and len(prompt) > _MAX_PROMPT_CHARS:
-            prompt = prompt[:_MAX_PROMPT_CHARS - 40] + "\n[prompt truncado]"
+            prompt = prompt[:_MAX_PROMPT_CHARS - 40] + "\\n[prompt truncado]"
+
         fn = getattr(self._lib, "orn_infer_stream", None)
         if fn is None:
-            # DLL antiga sem streaming — emite tudo de uma vez
+            # DLL antiga sem streaming — emite tudo de uma vez.
             result = self.call(prompt, max_tokens)
             yield result["text"]
             return
 
         fn.argtypes = [c_char_p, c_int, _OrnTokenCb, c_void_p]
-        fn.restype  = c_int
+        fn.restype = c_int
 
-        # Fila thread-safe entre o callback C e o gerador Python
         q: _queue.Queue = _queue.Queue()
-        _DONE    = object()
-        _ERRCODE = []
+        done = object()
+        cancel = threading.Event()
+        errors: list[BaseException] = []
+        result_code: list[int] = []
 
         @_OrnTokenCb
         def _cb(piece_ptr, n_bytes, _ud):
+            # O contrato C usa retorno diferente de zero para interromper.
+            if cancel.is_set():
+                return 1
             try:
                 text = piece_ptr[:n_bytes].decode("utf-8", errors="replace")
-                q.put(text)
+                if text and not cancel.is_set():
+                    q.put(text)
             except Exception:
                 pass
-            return 0  # 0 = continuar
+            return 1 if cancel.is_set() else 0
 
-        import threading
+        def _run() -> None:
+            rc = -99
+            try:
+                rc = fn(prompt.encode("utf-8"), max_tokens, _cb, None)
+            except BaseException as exc:
+                errors.append(exc)
+            finally:
+                result_code.append(rc)
+                q.put(done)
 
-        def _run():
-            rc = fn(prompt.encode("utf-8"), max_tokens, _cb, None)
-            _ERRCODE.append(rc)
-            q.put(_DONE)
+        worker = threading.Thread(target=_run, daemon=True)
+        worker.start()
+        try:
+            while True:
+                item = q.get()
+                if item is done:
+                    break
+                yield item
+        finally:
+            # close()/GeneratorExit interrompe a geração e aguarda o worker.
+            # A DLL só pode ser liberada depois que a thread terminar.
+            cancel.set()
+            worker.join()
 
-        t = threading.Thread(target=_run, daemon=True)
-        t.start()
+        if errors:
+            raise RuntimeError(f"orn_infer_stream falhou: {errors[0]}") from errors[0]
 
-        while True:
-            item = q.get()
-            if item is _DONE:
-                break
-            yield item
-
-        t.join()
-        rc = _ERRCODE[0] if _ERRCODE else -99
-        
+        rc = result_code[0] if result_code else -99
         if rc == -5:
             print("[NATIVE] KV cache cheio no stream — resetando contexto.", flush=True)
             self._lib.orn_free()
@@ -217,11 +236,8 @@ class NativeBackend:
             )
             if init_rc != 0:
                 raise RuntimeError(f"orn_init falhou após reset: {init_rc}")
-            
-            # MÁGICA: Em vez de bloquear com call(), chama o stream de novo recursivamente.
-            # Como o contexto foi limpo, agora ele vai processar e streamar normalmente.
+            # Após reset, a nova sessão começa sem o KV cache anterior.
             yield from self.stream(prompt, max_tokens)
             return
-            
-        elif rc not in (0, None):
+        if rc not in (0, None):
             raise RuntimeError(f"orn_infer_stream falhou: {rc}")
