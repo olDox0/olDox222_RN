@@ -29,9 +29,11 @@ from __future__ import annotations
 
 import re, time, functools, sys, os
 
-from concurrent.futures import Future
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from engine.api.facade import InferenceFacade
 
 from engine.telemetry.forensic import emit_forensic_log
 from engine.thinking.code_hook import apply_code_hook     # Argos
@@ -70,10 +72,15 @@ class SiCDoxExecutive:
     OSL-16: Máx 500 linhas; lógica de cada intent vai para _run_*().
     """
 
-    def __init__(self, persistent: bool = True) -> None:
+    def __init__(
+        self,
+        persistent: bool = True,
+        *,
+        facade: InferenceFacade | None = None,
+    ) -> None:
         self._board: Any = None              # DoxoBoard (Hades)
-        self._bridge: Any = None              # SiCDoxBridge (Hefesto)
-        self._infer_queue: Any = None
+        self._facade: InferenceFacade | None = facade
+        self._owns_facade = facade is None
         self._memory: Any = None             # VectorDB (Osíris)
         self._persistent = persistent
         self._planner: Any = None            # ExecutivePlanner (Atena)
@@ -131,30 +138,55 @@ class SiCDoxExecutive:
         return result
 
     def shutdown(self, force: bool = False) -> None:
-        """Libera recursos. Só fecha o bridge se não estiver em modo persistente,
-        ou se force=True for explicitamente pedido."""
+        """Fecha somente a facade criada pelo Executive.
+
+        A facade injetada pertence ao chamador e permanece aberta.
+        """
         if self._persistent and not force:
             return
+        if not self._owns_facade or self._facade is None:
+            return
 
-        if self._infer_queue is not None:
-            try:
-                self._infer_queue.shutdown()
-            except Exception:
-                pass
-            self._infer_queue = None
-
-        if self._bridge is not None:
-            try:
-                self._bridge.shutdown()
-            except Exception:
-                pass
-            self._bridge = None
+        facade = self._facade
+        self._facade = None
+        try:
+            facade.shutdown()
+        except Exception:
+            pass
 
     def bridge_stats(self) -> dict[str, Any]:
-        """Estado do bridge para `orn brain`. OSL-12."""
-        if self._bridge is None:
+        """Estado da inferência sem acessar diretamente a Bridge. OSL-12."""
+        if self._facade is None:
             return {"model_loaded": False}
-        return self._bridge.stats()
+
+        try:
+            status = self._facade.status()
+        except Exception as exc:
+            return {"model_loaded": False, "status_error": str(exc)}
+
+        # Direct: preservar o formato histórico retornado por Bridge.stats().
+        bridge_stats = status.get("bridge_stats")
+        if isinstance(bridge_stats, dict):
+            return bridge_stats
+
+        # Compatibilidade com facades/injetores que retornam stats diretos.
+        if "model_loaded" in status:
+            return status
+
+        # Server: o processo remoto é o proprietário do modelo.
+        if status.get("facade_mode") == "server":
+            remote_status = status.get("server_status")
+            return {
+                "model_loaded": remote_status == "online",
+                "backend": "server",
+                "configuration_owner": "server",
+                "server_status": remote_status,
+                "server_requests": status.get("server_requests", 0),
+                "server_uptime_s": status.get("server_uptime_s", 0),
+                "ai_perf": status.get("ai_perf", {}),
+            }
+
+        return {"model_loaded": False}
 
     def board_summary(self) -> dict[str, Any]:
         """Estado da sessão corrente da lousa (OSL-12)."""
@@ -200,7 +232,7 @@ class SiCDoxExecutive:
     # ------------------------------------------------------------------
 
     def _run_think(self, prompt: str, context: dict[str, Any]) -> GoalResult:
-        _bridge = self._get_bridge()
+        inference = self._get_facade()
         validator = self._get_validator()
         board = self._get_board()
         session_opened = False
@@ -262,18 +294,13 @@ class SiCDoxExecutive:
                 
             system_hint = "\n\n".join(system_parts) if system_parts else None
 
-            # 5. Submissão ÚNICA à fila de inferência
-            result = self._infer_queue.submit(
-                prompt=prompt,
+            # 5. Inferência pela fronteira canônica. A facade serializa a sessão.
+            output = inference.ask(
+                prompt,
                 max_tokens=max_tokens,
                 token_hint=token_hint,
                 system_hint=system_hint,
             )
-
-            if isinstance(result, Future):
-                output = result.result()
-            else:
-                output = result
 
             if _looks_degenerate_think_output(prompt, output):
                 if context.get("consult_hint") and context.get("consult_first_snippet"):
@@ -287,7 +314,7 @@ class SiCDoxExecutive:
             output = apply_code_hook(
                 output,
                 task=prompt,
-                bridge=_bridge,
+                bridge=inference,
                 validator=validator,
                 max_retries=1,
                 run_isolated=True,
@@ -319,9 +346,10 @@ class SiCDoxExecutive:
             if session_opened:
                 try: board.close_session()
                 except Exception: pass
-            if self._bridge is not None:
-                try: self._bridge._ctx.clear()
-                except Exception: pass
+            try:
+                inference.clear_context()
+            except Exception:
+                pass
 
     # ------------------------------------------------------------------
     # Fases futuras — stubs com NotImplementedError descritivo
@@ -352,16 +380,10 @@ class SiCDoxExecutive:
             f"Forneça um diagnóstico conciso e pontual em tópicos."
         )
 
-        # Se o servidor estiver ativo, usa inferência instantânea de 3s
-        from engine.tools.server_client import is_server_online, query as server_query
+        # A facade decide server/direct e aplica a política de fallback.
         max_tokens = context.get("max_tokens") or 512
+        raw_output = self._get_facade().ask(prompt, max_tokens=max_tokens)
 
-        if is_server_online():
-            s_resp = server_query(prompt, max_tokens=max_tokens)
-            raw_output = str(s_resp.get("output", "")).strip() if s_resp else ""
-        else:
-            _bridge = self._get_bridge()
-            raw_output = _bridge.ask(prompt, max_tokens=max_tokens)
             
         metadata = {
             "file": str(file_path),
@@ -577,15 +599,13 @@ class SiCDoxExecutive:
     # Loaders lazy (OSL-3)
     # ------------------------------------------------------------------
 
-    def _get_bridge(self):
-        if self._bridge is None:
-            from engine.core.llm_bridge import SiCDoxBridge
-            from engine.runtime.infer_queue import InferQueue
-
-            self._bridge = SiCDoxBridge()
-            self._infer_queue = InferQueue(self._bridge, async_mode=False)
-
-        return self._bridge
+    def _get_facade(self) -> InferenceFacade:
+        """Obtém uma facade lazy; a criada aqui pertence ao Executive."""
+        if self._facade is None:
+            from engine.api.facade import InferenceFacade
+            self._facade = InferenceFacade(prefer="auto")
+            self._owns_facade = True
+        return self._facade
 
     def _get_board(self) -> Any:
         if self._board is None:
@@ -608,7 +628,7 @@ class SiCDoxExecutive:
     def _get_assembler(self) -> Any:
         if not hasattr(self, "_assembler") or self._assembler is None:
             from engine.thinking.assembler import CodeAssembler  # noqa: PLC0415
-            self._assembler = CodeAssembler(self._get_bridge(), self._get_validator())
+            self._assembler = CodeAssembler(self._get_facade(), self._get_validator())
         return self._assembler
 
     def _get_drawer_router(self) -> DrawerRouter:
