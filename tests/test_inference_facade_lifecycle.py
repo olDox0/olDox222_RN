@@ -336,3 +336,29 @@ def test_auto_mode_falls_back_to_direct_after_server_failure(monkeypatch):
     assert facade.ask("prompt") == "ok"
     assert facade.mode == "direct"
     assert bridge.calls[0][0] == "prompt"
+
+
+
+def test_facade_stream_close_closes_child_bridge_iterator():
+    child_closed = threading.Event()
+
+    class ChildStreamBridge(RecordingBridge):
+        def stream_ask(self, prompt, max_tokens=None):
+            try:
+                yield "first"
+                yield "second"
+            finally:
+                child_closed.set()
+
+    facade = InferenceFacade(prefer="direct")
+    facade._bridge = ChildStreamBridge()
+
+    stream = facade.ask_stream("prompt")
+    event = next(stream)
+    assert event.kind == "chunk"
+    assert event.delta == "first"
+
+    stream.close()
+
+    assert child_closed.wait(1)
+    assert facade.ask("after stream close") == "ok"
