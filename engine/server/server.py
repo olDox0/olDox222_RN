@@ -334,7 +334,7 @@ def _infer(
             # Se a versão do llama-cpp-python não aceitar lista de tokens, faz fallback seguro pra string
             if isinstance(prompt_input, list):
                 fallback_str = (
-                    f"<|im_start|>system\n{_cfg.system_prompt}<|im_end|>\n"
+                    f"<|im_start|>system\n{effective_system_prompt}<|im_end|>\n"
                     f"<|im_start|>user\n{prompt}<|im_end|>\n"
                     f"<|im_start|>assistant\n"
                 )
