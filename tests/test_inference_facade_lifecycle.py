@@ -303,3 +303,30 @@ def test_native_stream_close_signals_callback_and_joins_worker():
     assert native_fn.done.wait(1)
     # O callback retornou 1, sinal definido pela API C como interrupção.
     assert native_fn.callback_result == 1
+
+
+
+def test_explicit_server_mode_does_not_fallback_to_direct(monkeypatch):
+    facade = InferenceFacade(prefer="server")
+    monkeypatch.setattr(facade, "_server_online", lambda: True)
+    monkeypatch.setattr(facade, "_server_ask", lambda *args, **kwargs: None)
+
+    def unexpected_bridge_creation():
+        raise AssertionError("não deveria criar Bridge no modo server explícito")
+
+    monkeypatch.setattr(facade, "_ensure_bridge", unexpected_bridge_creation)
+
+    with pytest.raises(RuntimeError, match="fallback automático desativado"):
+        facade.ask("prompt")
+
+
+def test_auto_mode_falls_back_to_direct_after_server_failure(monkeypatch):
+    facade = InferenceFacade(prefer="auto")
+    bridge = RecordingBridge()
+    monkeypatch.setattr(facade, "_server_online", lambda: True)
+    monkeypatch.setattr(facade, "_server_ask", lambda *args, **kwargs: None)
+    monkeypatch.setattr(facade, "_ensure_bridge", lambda: bridge)
+
+    assert facade.ask("prompt") == "ok"
+    assert facade.mode == "direct"
+    assert bridge.calls[0][0] == "prompt"
