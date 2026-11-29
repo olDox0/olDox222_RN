@@ -186,6 +186,10 @@ def test_shutdown_waits_for_active_direct_call_and_is_idempotent():
         target=lambda: (facade.shutdown(), shutdown_done.set())
     )
     shutdown_thread.start()
+    deadline = time.monotonic() + 2
+    while not facade._closing and time.monotonic() < deadline:
+        time.sleep(0.001)
+    assert facade._closing
     assert not shutdown_done.wait(0.05)
     with pytest.raises(RuntimeError, match="encerrada"):
         facade.ask("must be rejected while shutdown waits")
@@ -280,7 +284,7 @@ def test_native_stream_close_signals_callback_and_joins_worker():
 
         def __call__(self, prompt, max_tokens, callback, user_data):
             callback(b"A", 1, None)
-            time.sleep(0.05)
+            time.sleep(0.2)
             self.callback_result = callback(b"B", 1, None)
             self.done.set()
             return 0
