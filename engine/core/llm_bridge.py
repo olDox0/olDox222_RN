@@ -837,7 +837,13 @@ class SiCDoxBridge:
         if self._load_time is not None:
             elapsed = round(time.monotonic() - self._load_time, 1)
         return {
-            "model_loaded":      self._llm is not None,
+            "model_loaded": (
+                self._llm is not None
+                or (
+                    self._native is not None
+                    and bool(getattr(self._native, "_ready", False))
+                )
+            ),
             "model_path":        str(self._cfg.model_path),
             "loaded_since_s":    elapsed,   # segundos desde o load (None = descarregado)
             "context":           self._ctx.stats(),
@@ -936,6 +942,10 @@ class SiCDoxBridge:
                 return
             except Exception as e:
                 print(f"  [!] Falha no Backend Nativo, caindo pro Python. Erro: {e}")
+                try:
+                    self._native.shutdown()
+                except Exception:
+                    logger.exception("[BRIDGE] Falha ao limpar native após erro de load")
                 self._native = None
 
         # 2. Instanciação única via llama-cpp-python
