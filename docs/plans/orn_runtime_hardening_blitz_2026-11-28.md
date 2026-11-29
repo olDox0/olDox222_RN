@@ -3,7 +3,7 @@
 **Versão do plano:** 0.1 — rascunho para revisão  
 **Data:** 2026-11-28  
 **Fase:** implementação incremental / RH-01  
-**Estado:** RH-01 em execução; Etapa 1 implementada em branch isolada, validação pendente  
+**Estado:** RH-01 em execução; Etapa 1 validada na linha Alpine; migração do Executive (Etapa 2) implementada e aguardando testes  
 **Desenho associado:** [Rascunho de arquitetura e contratos](orn_runtime_hardening_design_draft_2026-11-28.md)  
 **Evidência técnica:** [EXP-012 — SiCDoxBridge no Alpine/QEMU](../research/alpine_orn_bridge_perf_2026-11-28.md)  
 **Experimento de backend:** [EXP-010 — CPU genérico vs. otimizado](../research/alpine_qwen_cpu_simd_benchmark_2026-11-27.md)
@@ -143,10 +143,10 @@ Tarefas:
 
 **Gate RH-01:** fluxo principal e propriedade dos recursos documentados, sem segunda API pública ou duplicação de fila/lock.
 
-### Checkpoint de implementação — 2026-11-29
+### Registro inicial de implementação — 2026-11-29 (histórico, branch derivada de main)
 
 **Branch:** `feat/runtime-ownership-stage-1`  
-**Escopo:** Etapa 1 — facade e ciclo de vida local/remoto; Executive, CLI, TaskRunner e WebServer ainda não foram migrados.
+**Escopo:** implementação inicial da Etapa 1, baseada em `main`; posteriormente portada para a branch Alpine integrada.
 
 Implementado nesta etapa:
 
@@ -160,9 +160,9 @@ Implementado nesta etapa:
 - Fechar o gerador de streaming nativo sinaliza cancelamento pelo callback C e aguarda o worker terminar antes de liberar a sessão.
 - Criada a suíte `tests/test_inference_facade_lifecycle.py` para contratos, concorrência, fallback, cancelamento e shutdown.
 
-**Validação pendente:** os testes ainda não foram executados neste ambiente. A tentativa de checkout local falhou por indisponibilidade de DNS; portanto, não há resultado de `pytest` a declarar. Próximo gate: executar primeiro a suíte nova, depois a suíte completa, corrigir regressões e só então migrar o Executive.
+**Nota de histórico:** esta primeira branch não foi validada no checkout Alpine do usuário. A validação válida e comparável está registrada no checkpoint de integração Alpine abaixo.
 
-**Não concluído:** configuração pública (RH-ADR-03), migração do Executive/InferQueue, interfaces estruturais de code hook/assembler, ownership de WebServer/TaskRunner, drenagem do `orn-server` e migração do `diff_engine`. ADR-002 continua sendo uma decisão arquitetural aceita, com implementação global pendente.
+**Fora do escopo desta etapa:** configuração pública (RH-ADR-03), ownership de WebServer/TaskRunner, drenagem do `orn-server` e migração do `diff_engine`. A migração do Executive está registrada em checkpoint separado abaixo.
 
 
 
@@ -187,13 +187,37 @@ A integração preserva a API `InferenceConfig` da facade e a continuação de g
 
 **Conclusão do gate da Etapa 1:** validado no ambiente Windows/Python 3.12.4 para os testes focados e para a suíte atual, sem aumento das falhas existentes. As 15 falhas remanescentes permanecem fora do escopo das alterações da Etapa 1 e devem ser acompanhadas separadamente.
 
-**Próximo estágio:** iniciar a migração do Executive e a retirada da serialização duplicada por `InferQueue`, mantendo a facade como fronteira única e adicionando testes específicos antes de alterar os fluxos de produção.
+**Próximo estágio:** a migração do Executive e a retirada do uso de `InferQueue` no fluxo principal estão em andamento; ver checkpoint seguinte.
 
 **Próximo gate:** após atualizar o checkout para o commit da correção, repetir os testes focados e a suíte completa. Espera-se que a falha do import desapareça; qualquer alteração na contagem deve ser analisada, não presumida.
 1. `python -m pytest tests/test_inference_facade_lifecycle.py tests/test_inference_facade_config.py -q`
 2. `python -m pytest tests/ -q`
 
 Não migrar Executive, InferQueue, WebServer ou TaskRunner até resolver as falhas novas e classificar as falhas preexistentes na linha Alpine.
+
+
+### Checkpoint de implementação — Etapa 2: Executive — 2026-11-29
+
+**Branch:** `feat/runtime-ownership-stage-1-alpine`  
+**Estado:** implementação publicada; validação local pendente.
+
+Implementado em `engine/core/executive.py`:
+
+- O Executive aceita uma facade injetada ou cria uma única facade lazy com `prefer="auto"`.
+- Ownership explícito: a facade criada pelo Executive é fechada por `shutdown(force=True)` (respeitando `persistent`); uma facade injetada nunca é fechada pelo Executive.
+- O atributo e o fluxo de uso de `InferQueue` foram removidos do Executive; a classe `engine/runtime/infer_queue.py` permanece no repositório até concluir auditoria de imports/compatibilidade.
+- `think` envia `max_tokens`, `token_hint` e `system_hint` por `InferenceFacade.ask()`; a limpeza final usa `clear_context()`, sem acessar `bridge._ctx`.
+- `audit` usa a mesma facade, removendo a seleção manual entre cliente TCP e Bridge local.
+- `CodeHook` e `CodeAssembler` recebem a facade como cliente de inferência por meio de seu método `ask()`; a anotação estrutural formal será consolidada na etapa de Protocol.
+- `bridge_stats()` consulta `facade.status()`, preservando o formato de `Bridge.stats()` em direct e expondo estado/ownership remoto em server.
+- Adicionada `tests/test_executive_inference_facade.py` cobrindo hints de think, lazy creation, ownership, persistência, status direct/server, audit e injeção no CodeAssembler.
+
+**Próximo gate de validação:**
+
+1. `python -m pytest tests/test_executive_inference_facade.py tests/test_executive_decompose.py tests/test_inference_facade_lifecycle.py tests/test_inference_facade_config.py -q`
+2. `python -m pytest tests/ -q`
+
+Não remover o módulo `InferQueue`, não migrar WebServer/TaskRunner e não formalizar as interfaces de code hook/assembler antes da análise desses resultados.
 
 ### RH-02 — Configuração, modelo e capacidades da máquina [P0]
 
