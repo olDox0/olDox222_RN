@@ -170,7 +170,7 @@ Implementado nesta etapa:
 
 **Branch:** `feat/runtime-ownership-stage-1-alpine`  
 **Base:** `linux-alpine-sicdox-bridge`  
-**Estado:** código da Etapa 1 portado; validação local pendente.
+**Estado:** Etapa 1 implementada e validada na linha Alpine (Windows / Python 3.12.4).
 
 A primeira branch de implementação havia sido criada sobre `main`, que divergiu da linha Alpine e não continha parte dos testes e ajustes recentes. Para evitar sobrescrever trabalho da linha Alpine, foi criada esta branch separada a partir de `linux-alpine-sicdox-bridge`.
 
@@ -189,11 +189,7 @@ A integração preserva a API `InferenceConfig` da facade e a continuação de g
 
 **Próximo estágio:** a migração do Executive e a retirada do uso de `InferQueue` no fluxo principal estão em andamento; ver checkpoint seguinte.
 
-**Próximo gate:** após atualizar o checkout para o commit da correção, repetir os testes focados e a suíte completa. Espera-se que a falha do import desapareça; qualquer alteração na contagem deve ser analisada, não presumida.
-1. `python -m pytest tests/test_inference_facade_lifecycle.py tests/test_inference_facade_config.py -q`
-2. `python -m pytest tests/ -q`
-
-Não migrar Executive, InferQueue, WebServer ou TaskRunner até resolver as falhas novas e classificar as falhas preexistentes na linha Alpine.
+**Transição:** a validação foi concluída sem regressões adicionais. A migração do Executive começou em seguida e está registrada no checkpoint da Etapa 2 abaixo.
 
 
 ### Checkpoint de implementação — Etapa 2: Executive — 2026-11-29
