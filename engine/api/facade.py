@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# engine\\api\\facade.py
+# engine\api\facade.py
 """InferenceFacade — interface única e proprietária da sessão direta.
 
 Modos:
