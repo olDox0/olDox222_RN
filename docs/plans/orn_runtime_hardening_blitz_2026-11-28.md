@@ -195,7 +195,7 @@ A integração preserva a API `InferenceConfig` da facade e a continuação de g
 ### Checkpoint de implementação — Etapa 2: Executive — 2026-11-29
 
 **Branch:** `feat/runtime-ownership-stage-1-alpine`  
-**Estado:** implementação publicada; validação local pendente.
+**Estado:** implementação publicada; testes direcionados aprovados; suíte completa pendente.
 
 Implementado em `engine/core/executive.py`:
 
@@ -208,12 +208,17 @@ Implementado em `engine/core/executive.py`:
 - `bridge_stats()` consulta `facade.status()`, preservando o formato de `Bridge.stats()` em direct e expondo estado/ownership remoto em server.
 - Adicionada `tests/test_executive_inference_facade.py` cobrindo hints de think, lazy creation, ownership, persistência, status direct/server, audit e injeção no CodeAssembler.
 
+**Validação direcionada (Windows / Python 3.12.4, 2026-11-29):**
+
+- Comando: `python -m pytest tests/test_executive_inference_facade.py tests/test_executive_decompose.py tests/test_inference_facade_lifecycle.py tests/test_inference_facade_config.py -q`
+- Resultado: **33 testes aprovados, 0 falhas**.
+
 **Próximo gate de validação:**
 
-1. `python -m pytest tests/test_executive_inference_facade.py tests/test_executive_decompose.py tests/test_inference_facade_lifecycle.py tests/test_inference_facade_config.py -q`
-2. `python -m pytest tests/ -q`
+1. Executar `python -m pytest tests/ -q` nesta branch integrada.
+2. Comparar falhas com o baseline Alpine de 180/195 aprovados e 15 falhas preexistentes.
 
-Não remover o módulo `InferQueue`, não migrar WebServer/TaskRunner e não formalizar as interfaces de code hook/assembler antes da análise desses resultados.
+Não remover o módulo `InferQueue`, não migrar WebServer/TaskRunner e não formalizar as interfaces de code hook/assembler antes da análise da suíte completa.
 
 ### RH-02 — Configuração, modelo e capacidades da máquina [P0]
 
