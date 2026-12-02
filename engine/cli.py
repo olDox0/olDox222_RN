@@ -30,21 +30,20 @@ if os.path.exists(_b):
     import importlib.util as _u; _s = _u.spec_from_file_location("_vb", _b)
     _m = _u.module_from_spec(_s); _s.loader.exec_module(_m); _m.ignite(__file__, globals())
 # [/DOXOADE:VULCAN]
-import os
-import sys
+
+import click
 import json
-import time
+import os
 import re
 import subprocess
+import sys
+import time
 from pathlib import Path
-import click
 
-from pathlib import Path
-
+from engine.core.executive import SiCDoxExecutive  # noqa: PLC0415
+from engine.tools.server_client import query as server_query  # noqa: PLC0415
 from engine.ui.display import Display
 
-from engine.tools.server_client import query as server_query  # noqa: PLC0415
-from engine.core.executive import SiCDoxExecutive  # noqa: PLC0415
 
 #from engine.core.import_hook import install_lazy_imports
 #install_lazy_imports([
@@ -132,6 +131,69 @@ def process_result(result, **kwargs):
 # ---------------------------------------------------------------------------
 # think — MVP [Fase 1 ATIVO]
 # ---------------------------------------------------------------------------
+
+@click.command("native-think")
+@click.argument("prompt")
+@click.option("--stream", is_flag=True, help="Habilitar streaming de tokens em tempo real")
+@click.option("--max-tokens", "-m", default=128, help="Máximo de tokens a gerar (default: 128)")
+@click.option("--model", default="models/sicdox/qwen2.5-coder-0.5b-instruct-q2_k.gguf", help="Caminho do modelo GGUF")
+@click.option("--native/--python", default=True, help="Usar bridge nativo (default: nativo)")
+def native_think(prompt: str, stream: bool, max_tokens: int, model: str, native: bool):
+    """
+    Pergunte ao ORN
+    
+    Exemplos:
+        orn think "Explique recursão"
+        orn think "Escreva um poema" --stream
+        orn think "Código Python" --stream --max-tokens 64
+    """
+    try:
+        if native:
+            from engine.core.llm_bridge_native import NativeLLMBridge
+            bridge = NativeLLMBridge(model)
+        else:
+            # Fallback para llama-cpp-python se necessário
+            from engine.core.llm_bridge import SiCDoxBridge
+            bridge = SiCDoxBridge()
+        
+        if stream:
+            # Modo streaming
+            print(f"[STREAM] Prompt: {prompt}\n", file=sys.stderr)
+            
+            token_count = 0
+            
+            def on_token(piece: str) -> int:
+                """Callback para cada token gerado"""
+                nonlocal token_count
+                print(piece, end='', flush=True)
+                token_count += 1
+                return 0
+            
+            try:
+                rc = bridge.generate_stream(prompt, max_tokens, on_token)
+                print("\n", file=sys.stderr)
+                if rc != 0:
+                    print(f"[INFO] Geração interrompida (rc={rc})", file=sys.stderr)
+                else:
+                    print(f"[INFO] {token_count} tokens gerados", file=sys.stderr)
+            except KeyboardInterrupt:
+                print("\n[INFO] Interrompido pelo usuário", file=sys.stderr)
+                sys.exit(0)
+        else:
+            # Modo síncrono
+            print(f"[SYNC] Gerando resposta...\n", file=sys.stderr)
+            result = bridge.generate(prompt, max_tokens)
+            print(result)
+    
+    except FileNotFoundError as e:
+        print(f"[ERRO] {e}", file=sys.stderr)
+        print("\nDica: Compile o wrapper nativo primeiro:", file=sys.stderr)
+        print("  doxoade metalcraft --file metalcraft.toml", file=sys.stderr)
+        sys.exit(1)
+    
+    except Exception as e:
+        print(f"[ERRO] {e}", file=sys.stderr)
+        sys.exit(1)
 
 @cli.command()
 @click.argument("prompt", nargs=-1, required=True)

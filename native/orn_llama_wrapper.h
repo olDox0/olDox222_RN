@@ -11,6 +11,8 @@
 extern "C" {
 #endif
 
+ORN_API int orn_test_single_decode(const char* text);
+
 ORN_API int orn_init(const char* model_path, int n_ctx, int n_threads);
 
 ORN_API int orn_infer(

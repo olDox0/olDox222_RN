@@ -96,3 +96,26 @@ flags = [
 ]
 opt = "O2"
 soteria = false
+
+# ============================================================
+# DLL Numpyless
+# ============================================================
+
+[[targets]]
+name = "orn_llama_standalone"
+sources = [
+    "native/orn_llama_wrapper.c",
+    "native/orn_optimizer.c",
+]
+output = "native/orn_numpyless.dll"
+flags = [
+    "-shared",
+    "-msse4.2",
+    "-mpopcnt",
+    "-Illama.cpp/include",
+    "-Illama.cpp/ggml/include",
+    "-Lllama.cpp/build/bin",
+    "-lllama",
+]
+opt = "O2"
+soteria = false
