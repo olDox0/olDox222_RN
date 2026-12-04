@@ -58,11 +58,14 @@ def test_serve_waits_for_active_handler_before_returning(monkeypatch) -> None:
         assert active[0].daemon is False
 
         server_module._shutdown_event.set()
-        # Uma conexão adicional acorda accept() e permite entrar na fase drain.
-        wake = socket.create_connection(("127.0.0.1", port), timeout=2)
-        wake.close()
-        assert not finished.wait(0.15)
-
+        # Uma conexão tenta acordar accept(); se o loop já fechou, a espera
+        # ainda comprova que o handler ativo impede o retorno de _serve().
+        try:
+            wake = socket.create_connection(("127.0.0.1", port), timeout=1)
+            wake.close()
+        except ConnectionRefusedError:
+            pass
+        assert not finished.wait(1.25)
         release.set()
         assert finished.wait(3)
         worker.join(1)
