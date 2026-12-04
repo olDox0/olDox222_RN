@@ -189,9 +189,12 @@ def test_webserver_shares_facade_with_handlers_and_enables_drain(
         def settimeout(self, _value: float) -> None:
             pass
 
+    created_servers = []
+
     class _HTTPServer:
         def __init__(self, _address, handler_class) -> None:
             self.handler_class = handler_class
+            created_servers.append(self)
             self.socket = _Socket()
             self.daemon_threads = True
             self.block_on_close = False
@@ -215,8 +218,13 @@ def test_webserver_shares_facade_with_handlers_and_enables_drain(
 
     server.start()
 
-    http = server  # server.start() libera o socket no finally
+    http = created_servers[0]
+    handler = http.handler_class
+    assert handler.func is server_module.ORNHandler
+    assert handler.keywords["facade"] is facade
+    assert handler.keywords["cache"] is server.cache
+    assert http.daemon_threads is False
+    assert http.block_on_close is True
+    assert http.close_calls == 1
     assert facade.shutdown_calls == 1
     assert server._stopped is True
-    # A closure partial usada pelo servidor compartilha as mesmas instâncias.
-    # A classe HTTP fake é capturada via monkeypatch para inspecionar os flags.
