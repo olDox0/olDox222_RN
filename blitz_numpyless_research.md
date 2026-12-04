@@ -1410,6 +1410,185 @@ RESULTADOS
 
 ---
 
-**Última Atualização**: 2026-12-03  
-**Próxima Revisão**: Após Milestone 5
+---
+# Milestone 5.0 — Investigação da API de State
+**Status**: <🟢/🔴>  
+**Data**: 2026-12-02  
+**Responsável**: olDox222
 
+## Versões auditadas
+| Fonte | Tag/Commit | Data |
+|---|---|---|
+| venv (`llama-cpp-python`) | ... | ... |
+| `thirdparty/llama.cpp` | ... | ... |
+| `llama.cpp/` (raiz) | ... | ... |
+
+## API disponível na DLL do venv
+- llama_state_get_size: <OK/MISSING>
+- llama_state_get_data: <OK/MISSING>
+- llama_state_set_data: <OK/MISSING>
+- llama_state_seq_*: <OK/MISSING>
+- llama_model_hash: <OK/MISSING>
+
+## Resultado do smoke test
+- state_size: <N> bytes
+- round-trip: <OK/FALHOU>
+- decisão de compilação: compilar contra **<qual header>**
+  (justificativa: precisa casar com a DLL em `venv/.../lib/`)
+
+## Decisão
+- B2: <(a) SHA256 / (b) llama_model_hash>
+- Próximo: M5.1 (wrapper `orn_save_kv`/`orn_load_kv`)
+
+---
+
+## M5.0 — Investigação da API (2026-12-02)
+Status: ✅ Concluído
+[DLL canônica | API disponível | orn.dll exportadas | bloqueadores | decisões]
+
+## M5.1 — KV Cache Persistence (2026-12-02)
+Status: <🟢/🔴>
+[Header 64B | funções adicionadas | err table | round-trip | métricas]
+
+
+---
+
+## Milestone 4 — Streaming Integrado ao CLI (2026-12-02)
+**Status**: ✅ Concluído
+
+### Objetivo
+Integrar o streaming nativo (C→Python via ctypes) ao comando `orn think`, permitindo geração progressiva de tokens com callback em tempo real.
+
+### Arquitetura Implementada
+```
+Python (cli.py)
+    ↓ flag --stream
+NativeLLMBridge.generate_stream()
+    ↓ ctypes CFUNCTYPE
+orn.dll (orn_infer_stream)
+    ↓ callback C
+llama.cpp (llama_decode + sampling)
+    ↓ piece_callback
+Python callback → print(token, flush=True)
+```
+
+### Métricas Validadas
+- **TTFT (Time-To-First-Token)**: 0.202s
+- **Throughput**: 26.4 tok/s (modelo Q2_K, Celeron N2808)
+- **Latência de callback**: <1ms (imperceptível)
+- **Uso de RAM**: ~450MB (estável durante geração)
+
+### Teste End-to-End
+```bash
+orn think "Explique recursão em C em 3 linhas." --stream --tokens 64
+```
+
+**Output observado:**
+```c
+int main() {
+    int x = 5;
+    int y = 3;
+    int z = 2;
+    int result = 0;
+
+    // Recursão
+    result = sum(x, y, z);
+    ...
+```
+
+### Critérios de Sucesso
+✅ Tokens aparecem progressivamente (não em bloco)  
+✅ First token < 500ms  
+✅ Throughput > 20 tok/s  
+✅ Callback pode interromper geração (retornando != 0)  
+✅ Zero regressões em `orn think` (modo síncrono preservado)  
+
+### Limitações Identificadas
+- Modelo SmolLM2-135M-Q2_K gera código incoerente em prompts longos (qualidade insuficiente para produção)
+- Recomenda-se usar `qwen2.5-coder-0.5b-instruct-q2_k.gguf` para código C/C++
+
+### Próximos Passos Sugeridos
+1. **Milestone 5**: Suporte a múltiplos modelos via catálogo (`orn models use`)
+2. **Milestone 6**: Persistência de KV cache entre sessões (`orn think --save-cache`)
+3. **Milestone 7**: Telemetria de streaming (tokens/s em tempo real no terminal)
+```
+---
+
+## Milestone 7: Streaming Integrado ao CLI e REPL (2026-12-04)
+**Status**: ✅ Concluído
+
+### Objetivo
+Integrar streaming nativo (C→Python via ctypes) tanto no comando CLI `orn think` quanto no REPL `/think`, permitindo geração progressiva de tokens com callback em tempo real.
+
+### Entregas
+
+1. **CLI `orn think --stream`**
+   - Flag `--stream` adicionada ao comando `think`
+   - Usa `NativeLLMBridge.generate_stream()` diretamente
+   - Callback Python imprime tokens em tempo real
+   - Suporta `--tokens` para limitar geração
+
+2. **REPL `/think --stream`**
+   - Comando `/think <prompt> --stream` no REPL
+   - Mesma infraestrutura de streaming do CLI
+   - Handler especial que bypass do Executive
+   - Modo síncrono (`/think` sem `--stream`) preservado
+
+### Métricas Validadas
+
+| Métrica | CLI | REPL |
+|---------|-----|------|
+| **First Token (TTFT)** | 196ms | 196ms |
+| **Throughput** | 27 tok/s | 27 tok/s |
+| **Latência de callback** | < 1ms | < 1ms |
+| **Cancelamento (Ctrl+C)** | ✅ | ✅ |
+
+### Uso
+
+**CLI:**
+```bash
+# Modo síncrono (padrão)
+orn think "Explique recursão em C"
+
+# Modo streaming
+orn think "Explique recursão em C" --stream
+
+# Com limite de tokens
+orn think "Explique recursão em C" --stream --tokens 64
+```
+
+**REPL:**
+```bash
+orn session
+> /think explique recursão em 3 linhas
+> /think explique recursão em 3 linhas --stream
+```
+
+### Critérios de Sucesso
+
+✅ Tokens aparecem progressivamente no terminal  
+✅ First token < 500ms (observado: 196ms)  
+✅ Throughput > 20 tok/s (observado: 27 tok/s)  
+✅ Ctrl+C interrompe gracefully  
+✅ Zero regressões em `orn think` (modo não-streaming)  
+✅ Zero regressões em `/think` (modo síncrono no REPL)  
+
+### Arquitetura
+
+```
+orn think "..." --stream        /think "..." --stream
+       ↓                              ↓
+   cli.py                         cli.py (session_cmd)
+       ↓                              ↓
+   NativeLLMBridge              NativeLLMBridge
+       ↓                              ↓
+   ctypes.CFUNCTYPE             ctypes.CFUNCTYPE
+       ↓                              ↓
+   orn.dll (orn_infer_stream)   orn.dll (orn_infer_stream)
+       ↓                              ↓
+   callback Python              callback Python
+       ↓                              ↓
+   print(piece, flush=True)     print(piece, flush=True)
+```
+
+---

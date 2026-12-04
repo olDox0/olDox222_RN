@@ -8,13 +8,21 @@ Milestone 4: Streaming nativo via ctypes
 import ctypes
 import os
 import sys
+import hashlib
+import json
 from pathlib import Path
 from typing import Optional, Callable
 
+_KV_ERR = {
+    -1: "ORN_ERR_NULL_ARG",     -2: "ORN_ERR_NOT_INIT",
+    -3: "ORN_ERR_BAD_MAGIC",    -4: "ORN_ERR_NCTX_OVERFLOW",
+    -5: "ORN_ERR_HASH_MISMATCH",-6: "ORN_ERR_CRC_MISMATCH",
+    -7: "ORN_ERR_SIZE_MISMATCH",-8: "ORN_ERR_IO",
+}
+
 class NativeLLMBridge:
     """Interface nativa para inferência via orn.dll"""
-    
-    def __init__(self, model_path: str | Path, n_ctx: int = 2048, n_threads: int = 2):
+    def __init__(self, model_path, cache_path=None, n_ctx=2048, n_threads=2):
         """
         Inicializa o bridge nativo
         
@@ -28,6 +36,7 @@ class NativeLLMBridge:
         self.n_threads = n_threads
         self.lib = None
         self._initialized = False
+        self.cache_path: str | None = None
         
         # Carregar DLL
         dll_path = Path("native/orn.dll").resolve()
@@ -42,8 +51,8 @@ class NativeLLMBridge:
             if d.exists():
                 try:
                     os.add_dll_directory(str(d))
-                except Exception:
-                    pass
+                except Exception as e:
+                    print(e)
         
         # Carregar biblioteca
         try:
@@ -80,6 +89,71 @@ class NativeLLMBridge:
         
         self._initialized = True
         print(f"[LLM_BRIDGE] Modelo carregado (n_ctx={n_ctx}, n_threads={n_threads})")
+
+        self._model_hash_16 = None
+        if cache_path:
+            self.load_cache(cache_path)
+
+    def _compute_model_hash_16(self) -> bytes:
+        """SHA256(model.gguf)[:16], cacheado em .doxoade/cache/model_hashes.json."""
+        if self._model_hash_16 is not None:
+            return self._model_hash_16
+        cache_file = Path.cwd() / ".doxoade" / "cache" / "model_hashes.json"
+        cache_file.parent.mkdir(parents=True, exist_ok=True)
+        cache = {}
+        if cache_file.exists():
+            try:
+                cache = json.loads(cache_file.read_text(encoding="utf-8"))
+            except Exception as e:
+                print(e)
+                cache = {}
+        key = str(Path(self.model_path).resolve())
+        stat = Path(self.model_path).stat()
+        entry = cache.get(key)
+        if entry and entry.get("mtime") == stat.st_mtime and entry.get("size") == stat.st_size:
+            self._model_hash_16 = bytes.fromhex(entry["hash16"])
+            return self._model_hash_16
+        h = hashlib.sha256()
+        with open(self.model_path, "rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                h.update(chunk)
+        h16 = h.digest()[:16]
+        cache[key] = {"mtime": stat.st_mtime, "size": stat.st_size, "hash16": h16.hex()}
+        cache_file.write_text(json.dumps(cache, indent=2), encoding="utf-8")
+        self._model_hash_16 = h16
+        return h16
+
+    def get_ctx(self):
+        self.lib.orn_get_ctx.restype = ctypes.c_void_p
+        return self.lib.orn_get_ctx()
+
+    def save_cache(self, path: str) -> int:
+        h = self._compute_model_hash_16()
+        rc = self.lib.orn_save_kv(str(path).encode("utf-8"), h)
+        if rc != 0:
+            raise RuntimeError(f"orn_save_kv falhou: rc={rc} ({_KV_ERR.get(rc,'?')})")
+        return rc
+
+    def load_cache(self, path: str) -> int:
+        if not Path(path).exists():
+            print(f"[ORN] cache não encontrado: {path}", file=sys.stderr)
+            return -8
+        h = self._compute_model_hash_16()
+        rc = self.lib.orn_load_kv(str(path).encode("utf-8"), h)
+        if rc != 0:
+            print(f"[ORN] load_cache falhou: rc={rc} ({_KV_ERR.get(rc,'?')})"
+                  " — seguindo com cache frio", file=sys.stderr)
+        return rc
+
+    def kv_info(self) -> dict | None:
+        n_ctx  = ctypes.c_int(0)
+        size   = ctypes.c_ulonglong(0)
+        h_buf  = ctypes.create_string_buffer(16)
+        rc = self.lib.orn_kv_info(ctypes.byref(n_ctx), ctypes.byref(size), h_buf)
+        if rc != 0:
+            return None
+        return {"n_ctx": n_ctx.value, "state_size": size.value,
+                "model_hash_16": h_buf.raw.hex()}
     
     def generate(self, prompt: str, max_tokens: int = 128) -> str:
         """
@@ -152,15 +226,15 @@ class NativeLLMBridge:
         
         # Criar callback C
         cb = self.CALLBACK_FUNC(c_callback)
+        self._active_callback = cb  # ← manter referência viva!
         
-        # Chamar função de streaming
         rc = self.lib.orn_infer_stream(
             prompt.encode('utf-8'),
             max_tokens,
             cb,
-            None  # user_data
+            None
         )
-        
+        self._active_callback = None  # ← liberar após uso
         return rc
     
     def __del__(self):
@@ -169,5 +243,5 @@ class NativeLLMBridge:
             try:
                 self.lib.orn_free()
                 self._initialized = False
-            except Exception:
-                pass
+            except Exception as e:
+                print(e)

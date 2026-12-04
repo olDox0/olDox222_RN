@@ -316,8 +316,8 @@ class BridgeConfig:
                 parsed = int(env_response_hard_limit)
                 if parsed > 0:
                     self.response_hard_limit = parsed
-            except ValueError:
-                pass
+            except ValueError as e:
+                print(e)
 
         env_memo = os.environ.get("ORN_REPETITION_MEMO")
         parsed_memo = self._normalize_optional_bool(env_memo) if env_memo is not None else None
@@ -377,8 +377,9 @@ class BridgeConfig:
                     _resolved = resolve_active_model()
                     if _resolved is not None:
                         self.model_path = Path(_resolved).expanduser()
-                except Exception:
-                    pass  # OSL-15: mantém o default hardcoded
+                except Exception as e:
+                    print(e)
+                    # OSL-15: mantém o default hardcoded
 
 # ---------------------------------------------------------------------------
 # KV-cache — sliding window (Relatório §2.2)
@@ -515,7 +516,8 @@ class SiCDoxBridge:
         try:
             from engine.telemetry.profiler import InferenceProfiler  # noqa: PLC0415
             self._prof: Any = InferenceProfiler()
-        except Exception:
+        except Exception as e:
+            print(e)
             self._prof = None
         
     # ------------------------------------------------------------------
@@ -703,8 +705,8 @@ class SiCDoxBridge:
         }
         try:
             record_direct(telemetry)
-        except Exception:
-            pass
+        except Exception as e:
+            print(e)
         return text
 
     def stream_ask(self, prompt: str, max_tokens: int | None = None) -> Iterator[str]:
@@ -807,7 +809,8 @@ class SiCDoxBridge:
         """Remove key do deque sem ruído quando ela não existe."""
         try:
             self._memo_order.remove(key)
-        except ValueError:
+        except ValueError as e:
+            print(e)
             return
     def _memo_get(self, prompt: str) -> str | None:
         if not self._cfg.repetition_memo_enabled:
@@ -1074,10 +1077,12 @@ class SiCDoxBridge:
                 prompt_text = self._llm.detokenize(prompt).decode(
                     "utf-8", errors="ignore"
                 )
-            except Exception:
+            except Exception as e:
+                print(e)
                 try:
                     prompt_text = self._build_prompt()
-                except Exception:
+                except Exception as e:
+                    print(e)
                     prompt_text = ""
         else:
             prompt_text = prompt
@@ -1115,7 +1120,8 @@ class SiCDoxBridge:
                             prompt_for_call.encode("utf-8"), special=True
                         )
                     )
-                except Exception:
+                except Exception as e:
+                    print(e)
                     prompt_size = len(prompt_for_call.split()) * 2
 
             safe_max_tokens = self._cfg.n_ctx - prompt_size - 10
@@ -1216,7 +1222,8 @@ class SiCDoxBridge:
                     tokens = list(
                         self._llm.tokenize(sys_with_hint.encode("utf-8"), special=True)
                     )
-                except TypeError:
+                except TypeError as e:
+                    print(e)
                     tokens = list(
                         self._llm.tokenize(sys_with_hint.encode("utf-8"))
                     )
@@ -1234,10 +1241,12 @@ class SiCDoxBridge:
                 tokens += self._llm.tokenize(
                     b"<|im_start|>assistant\n", special=True
                 )
-            except TypeError:
+            except TypeError as e:
+                print(e)
                 tokens += self._llm.tokenize(b"<|im_start|>assistant\n")
 
             return tokens
 
-        except Exception:
+        except Exception as e:
+            print(e)
             return None  # OSL-15: fallback silencioso para string
