@@ -112,9 +112,14 @@ def test_webserver_waits_for_handlers_before_closing_owned_facade(
     assert facade.shutdown_calls == 1
 
 
-def test_task_runner_closes_only_owned_inference_after_active_run() -> None:
+def test_task_runner_closes_only_owned_inference_after_active_run(tmp_path) -> None:
     facade = _FakeFacade()
-    runner = TaskRunner(store=object(), bridge=facade, validator=object(), owns_inference=True)
+    runner = TaskRunner(
+        store=TaskStore(tmp_path / "tasks"),
+        bridge=facade,
+        validator=object(),
+        owns_inference=True,
+    )
     run_started = threading.Event()
     release_run = threading.Event()
     close_finished = threading.Event()
