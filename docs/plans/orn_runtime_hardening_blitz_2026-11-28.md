@@ -195,7 +195,7 @@ A integração preserva a API `InferenceConfig` da facade e a continuação de g
 ### Checkpoint de implementação — Etapa 2: Executive — 2026-11-29
 
 **Branch:** `feat/runtime-ownership-stage-1-alpine`  
-**Estado:** implementação publicada; testes direcionados aprovados; suíte completa pendente.
+**Estado:** implementação publicada e validada na linha Alpine (Windows / Python 3.12.4).
 
 Implementado em `engine/core/executive.py`:
 
@@ -213,12 +213,18 @@ Implementado em `engine/core/executive.py`:
 - Comando: `python -m pytest tests/test_executive_inference_facade.py tests/test_executive_decompose.py tests/test_inference_facade_lifecycle.py tests/test_inference_facade_config.py -q`
 - Resultado: **33 testes aprovados, 0 falhas**.
 
-**Próximo gate de validação:**
+**Validação completa (Windows / Python 3.12.4, 2026-12-04):**
 
-1. Executar `python -m pytest tests/ -q` nesta branch integrada.
-2. Comparar falhas com o baseline Alpine de 180/195 aprovados e 15 falhas preexistentes.
+- Testes direcionados: **33/33 aprovados**.
+- Suíte completa: **203 coletados, 188 aprovados, 15 falhas**.
+- As 15 falhas coincidem com as 15 falhas do baseline Alpine anterior à Etapa 2: DoxoBoard (1), CLI (3), CodeAssembler (4), índice local (1), probe CLI (3) e cache de streaming web (3).
+- Os oito novos testes de `test_executive_inference_facade.py` passaram; os três testes de decomposição do Executive e os testes de facade/lifecycle também passaram.
+- Nenhuma falha nova foi observada após a migração do Executive.
+- A pesquisa Numpyless estava isolada em outra branch durante esta execução; a branch Runtime foi atualizada por fast-forward e não contém as alterações experimentais.
 
-Não remover o módulo `InferQueue`, não migrar WebServer/TaskRunner e não formalizar as interfaces de code hook/assembler antes da análise da suíte completa.
+**Conclusão do gate da Etapa 2:** validado quanto aos testes direcionados e à ausência de novas regressões na suíte completa. As 15 falhas preexistentes continuam abertas e devem ser tratadas separadamente.
+
+**Próximo estágio:** consolidar os Protocols/interfaces estruturais de inferência para CodeHook e CodeAssembler, após inventariar os consumidores e chamadas existentes. `InferQueue` permanece no repositório até auditoria de imports/compatibilidade. WebServer, TaskRunner e drenagem do `orn-server` continuam fora desta etapa.
 
 
 ### Registro de isolamento da pesquisa Numpyless — 2026-12-04
@@ -227,9 +233,9 @@ A pesquisa de backend Numpyless foi isolada da implementação Runtime Ownership
 
 - Branch de pesquisa: `research/numpyless-llama-backend`, preservando os commits `ae08e95` e `849bec7`.
 - Branch Runtime: `feat/runtime-ownership-stage-1-alpine`, com commit de reversão `4d6d56f` que restaura o conteúdo da árvore ao estado de `4562e54` (Etapa 2 após os testes direcionados), sem apagar o histórico.
-- O resultado de suíte executado enquanto os commits de pesquisa estavam presentes foi 187/203 aprovados e 16 falhas. Não deve ser usado como validação da Etapa 2.
+- O resultado intermediário de suíte executado enquanto os commits de pesquisa estavam presentes foi 187/203 aprovados e 16 falhas. Não foi usado como validação da Etapa 2.
 - A falha adicional em `test_bridge_memo_put_first_insert_does_not_emit_forensic` foi rastreada à pesquisa: `_memo_order_discard()` passou a imprimir o `ValueError` capturado em vez de ignorá-lo. Essa mudança está preservada apenas na branch de pesquisa.
-- A validação completa da Etapa 2 deve ser repetida após atualizar o checkout da branch Runtime para o commit de reversão.
+- O usuário confirmou o checkout da branch Runtime após o isolamento, repetiu a suíte e obteve 188/203 aprovados com as mesmas 15 falhas do baseline. A falha de memoização deixou de ocorrer.
 
 A pesquisa mantém seus experimentos, benchmarks, wrapper C, bridge nativa, testes e documentos na branch própria. Não incorporá-los ao fluxo Runtime Ownership até revisão independente.
 
