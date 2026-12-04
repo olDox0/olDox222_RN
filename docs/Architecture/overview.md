@@ -1,4 +1,7 @@
 # ORN — Architecture Overview
+
+> **Status:** panorama histórico (2026-02-19). O fluxo e os componentes descritos abaixo precedem a migração para `InferenceFacade` e o ownership validado nas Etapas 1–5. A visão atual está no [Roadmap consolidado](../plans/orn_runtime_refactor_roadmap_2026-12-04.md); a atualização arquitetural completa está prevista em RH-07.
+
 **CR:** 2026.02.19 | **AT:** 2026.02.19 | **Status:** MVP em desenvolvimento
 
 ---
