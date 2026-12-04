@@ -56,7 +56,12 @@ LOG_FILE = Path("server.log")
 _llm = None
 _native = None
 _cfg = None
-_lock = threading.Lock()
+_lock = threading.Lock()  # métricas e estado compartilhado
+_inference_lock = threading.Lock()  # serializa todo acesso ao backend
+_active_handlers_condition = threading.Condition()
+_active_handlers: set[threading.Thread] = set()
+_shutdown_lock = threading.Lock()
+_shutdown_complete = threading.Event()
 _system_tokens = None
 
 _stats: dict[str, Any] = {
@@ -252,34 +257,38 @@ def _infer(
         effective_system_prompt = f"{effective_system_prompt}\n{system_hint}"
 
     if _native is not None:
-        t0 = time.monotonic()
+        wait_started = time.monotonic()
+        with _inference_lock:
+            lock_wait_ms = (time.monotonic() - wait_started) * 1000.0
+            t0 = time.monotonic()
 
-        system_block = f"<|im_start|>system\n{effective_system_prompt}<|im_end|>\n"
-        asst_block   = "<|im_start|>assistant\n"
+            system_block = f"<|im_start|>system\n{effective_system_prompt}<|im_end|>\n"
+            asst_block   = "<|im_start|>assistant\n"
 
-        # Estimativa conservadora: 3 chars ≈ 1 token (pt-BR + código)
-        # Reserva espaço para os tokens de output + margem de segurança (128)
-        max_user_chars = (_cfg.n_ctx - max_tokens - 128) * 3 - len(system_block) - len(asst_block)
+            # Estimativa conservadora: 3 chars ≈ 1 token (pt-BR + código)
+            # Reserva espaço para os tokens de output + margem de segurança (128)
+            max_user_chars = (_cfg.n_ctx - max_tokens - 128) * 3 - len(system_block) - len(asst_block)
 
-        user_prompt = prompt
-        if max_user_chars > 0 and len(prompt) > max_user_chars:
-            user_prompt = prompt[:max_user_chars - 30] + "\n[contexto truncado]"
-            print(f"[NATIVE] Prompt truncado: {len(prompt)} → {len(user_prompt)} chars", flush=True)
+            user_prompt = prompt
+            if max_user_chars > 0 and len(prompt) > max_user_chars:
+                user_prompt = prompt[:max_user_chars - 30] + "\n[contexto truncado]"
+                print(f"[NATIVE] Prompt truncado: {len(prompt)} → {len(user_prompt)} chars", flush=True)
 
-        native_prompt = (
-            system_block
-            + f"<|im_start|>user\n{user_prompt}<|im_end|>\n"
-            + asst_block
-        )
+            native_prompt = (
+                system_block
+                + f"<|im_start|>user\n{user_prompt}<|im_end|>\n"
+                + asst_block
+            )
 
-        out = _native.call(native_prompt, max_tokens)
-        elapsed = round(time.monotonic() - t0, 3)
+            out = _native.call(native_prompt, max_tokens)
+            elapsed = round(time.monotonic() - t0, 3)
         llm_call_ms = float(out.get("llm_call_ms", elapsed * 1000.0))
-        _observe_telemetry("server.infer.lock_wait", 0.0)
+        _observe_telemetry("server.infer.lock_wait", lock_wait_ms)
         _observe_telemetry("server.infer.llm_call", llm_call_ms)
         with _lock:
-            _stats["last_lock_wait_ms"] = 0.0
+            _stats["last_lock_wait_ms"] = round(lock_wait_ms, 4)
             _stats["last_llm_call_ms"]  = round(llm_call_ms, 4)
+            _stats["sum_lock_wait_ms"]  += lock_wait_ms
             _stats["sum_llm_call_ms"]  += llm_call_ms
         return str(out.get("text", "")).strip(), elapsed
 
@@ -309,7 +318,7 @@ def _infer(
     t0 = time.monotonic()
     t_wait0 = t0
 
-    with _lock:
+    with _inference_lock:
         lock_wait_ms = (time.monotonic() - t_wait0) * 1000.0
         t_llm0 = time.monotonic()
 
@@ -359,6 +368,12 @@ def _infer(
 
 
 def _infer_stream(prompt: str, max_tokens: int):
+    """Mantém o lock durante toda a iteração e o cancelamento do stream."""
+    with _inference_lock:
+        yield from _infer_stream_locked(prompt, max_tokens)
+
+
+def _infer_stream_locked(prompt: str, max_tokens: int):
     if (_llm is None and _native is None) or _cfg is None:
         raise RuntimeError("Modelo nao carregado.")
 
@@ -583,10 +598,11 @@ def _handle(conn: socket.socket) -> None:
             try:
                 if _llm is None:
                     resp = {"tokens": [], "error": "modelo não carregado"}; return
-                try:
-                    tokens = _llm.tokenize(text.encode("utf-8"), add_bos=False)
-                except TypeError:
-                    tokens = _llm.tokenize(text.encode("utf-8"))
+                with _inference_lock:
+                    try:
+                        tokens = _llm.tokenize(text.encode("utf-8"), add_bos=False)
+                    except TypeError:
+                        tokens = _llm.tokenize(text.encode("utf-8"))
                 resp = {"tokens": list(tokens), "error": None}
             except Exception as exc:
                 resp = {"tokens": [], "error": str(exc)}
@@ -597,7 +613,8 @@ def _handle(conn: socket.socket) -> None:
             try:
                 if _llm is None:
                     resp = {"text": "", "error": "modelo não carregado"}; return
-                text = _llm.detokenize([int(t) for t in tokens]).decode("utf-8", errors="ignore")
+                with _inference_lock:
+                    text = _llm.detokenize([int(t) for t in tokens]).decode("utf-8", errors="ignore")
                 resp = {"text": text, "error": None}
             except Exception as exc:
                 resp = {"text": "", "error": str(exc)}
@@ -698,43 +715,62 @@ def _handle(conn: socket.socket) -> None:
             pass
 
 
+def _handle_worker(conn: socket.socket) -> None:
+    """Thread entrypoint que sempre remove a requisição do conjunto ativo."""
+    try:
+        _handle(conn)
+    finally:
+        with _active_handlers_condition:
+            _active_handlers.discard(threading.current_thread())
+            _active_handlers_condition.notify_all()
+
+
 # ---------------------------------------------------------------------------
 # Serve / shutdown
 # ---------------------------------------------------------------------------
 
 def _shutdown() -> None:
+    """Encerra o backend uma vez, depois que inferências ativas terminarem."""
     global _llm, _native
-    if _native is not None:
+    _shutdown_event.set()
+    with _shutdown_lock:
+        if _shutdown_complete.is_set():
+            return
         try:
-            _native.shutdown()
-        except Exception:
-            pass
-        _native = None
+            with _inference_lock:
+                if _native is not None:
+                    try:
+                        _native.shutdown()
+                    except Exception:
+                        pass
+                    _native = None
 
-    if _llm is not None:
-        try:
-            _llm.close()
-        except Exception:
-            pass
-        _llm = None
+                if _llm is not None:
+                    try:
+                        _llm.close()
+                    except Exception:
+                        pass
+                    _llm = None
 
-    if _VULCAN_ACTIVE:
-        try:
-            from doxoade.tools.vulcan.runtime import uninstall_meta_finder
-            uninstall_meta_finder()
-        except Exception:
-            pass
+                if _VULCAN_ACTIVE:
+                    try:
+                        from doxoade.tools.vulcan.runtime import uninstall_meta_finder
+                        uninstall_meta_finder()
+                    except Exception:
+                        pass
 
-    if _sandbox is not None:
-        try:
-            if _sandbox.daemon._sock:
-                _sandbox.daemon._sock.close()
-        except Exception:
-            pass
+                if _sandbox is not None:
+                    try:
+                        if _sandbox.daemon._sock:
+                            _sandbox.daemon._sock.close()
+                    except Exception:
+                        pass
 
-    _flush_telemetry_snapshot()
-    PID_FILE.unlink(missing_ok=True)
-    print("[SRV] Modelo liberado.", flush=True)
+                _flush_telemetry_snapshot()
+                PID_FILE.unlink(missing_ok=True)
+                print("[SRV] Modelo liberado.", flush=True)
+        finally:
+            _shutdown_complete.set()
 
 
 def _sigterm_handler(signum, frame):
@@ -743,23 +779,45 @@ def _sigterm_handler(signum, frame):
 
 
 def _serve(host: str, port: int) -> None:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as srv:
-        srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        srv.bind((host, port))
-        srv.listen(BACKLOG)
-        srv.settimeout(1.0)          # ← ESSENCIAL: desbloqueia a cada 1s
-        print(f"[SERVER] Ouvindo em {host}:{port}", flush=True)
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as srv:
+            srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            srv.bind((host, port))
+            srv.listen(BACKLOG)
+            srv.settimeout(1.0)
+            print(f"[SERVER] Ouvindo em {host}:{port}", flush=True)
 
-        while not _shutdown_event.is_set():
-            try:
-                conn, addr = srv.accept()
-            except socket.timeout:
-                continue              # ← verifica _shutdown_event e volta
-            except OSError:
-                break
-            threading.Thread(target=_handle, args=(conn,), daemon=True).start()
+            while not _shutdown_event.is_set():
+                try:
+                    conn, _addr = srv.accept()
+                except socket.timeout:
+                    continue
+                except OSError:
+                    break
 
-    print("[SERVER] Loop encerrado.", flush=True)
+                if _shutdown_event.is_set():
+                    conn.close()
+                    break
+
+                worker = threading.Thread(
+                    target=_handle_worker, args=(conn,), daemon=False
+                )
+                with _active_handlers_condition:
+                    _active_handlers.add(worker)
+                try:
+                    worker.start()
+                except Exception:
+                    with _active_handlers_condition:
+                        _active_handlers.discard(worker)
+                        _active_handlers_condition.notify_all()
+                    conn.close()
+                    raise
+    finally:
+        # O listener já foi fechado: nenhum handler novo será registrado.
+        with _active_handlers_condition:
+            while _active_handlers:
+                _active_handlers_condition.wait()
+    print("[SERVER] Loop encerrado; handlers drenados.", flush=True)
 
 
 # ---------------------------------------------------------------------------
@@ -895,11 +953,13 @@ class ServerCLI:
             print("[SRV] Aguarde ~5s e verifique: orn-server status")
             return
 
+        _shutdown_event.clear()
+        _shutdown_complete.clear()
         try:
-            # Mantém SIGTERM ativo para quando usar o comando 'stop' via background.
+            # Mantém sinais de parada no processo; o listener sai pelo Event.
             signal.signal(signal.SIGTERM, _sigterm_handler)
-            # Removemos o hook de SIGINT. Agora o Ctrl+C levanta um KeyboardInterrupt
-            # natural no socket.accept(), permitindo o desmonte limpo da pilha pro cProfile!
+            if hasattr(signal, "SIGBREAK"):
+                signal.signal(signal.SIGBREAK, _sigterm_handler)
         except Exception:
             pass
 
@@ -944,23 +1004,19 @@ class ServerCLI:
             return
 
         try:
+            import signal as _signal
+            stop_signal = _signal.SIGTERM
             if os.name == "nt":
-                # Windows: SIGTERM nao existe — usa taskkill
-                import subprocess
-                subprocess.run(
-                    ["taskkill", "/PID", str(pid), "/F"],
-                    check=False,
-                    capture_output=True,
-                )
-            else:
-                import signal as _signal
-                os.kill(pid, _signal.SIGTERM)
-
-            print(f"[STOP] Sinal enviado para PID {pid}.")
+                # Popen cria um processo-grupo próprio; CTRL_BREAK permite
+                # executar a drenagem e o finally de _start no Windows.
+                stop_signal = getattr(_signal, "CTRL_BREAK_EVENT", _signal.SIGTERM)
+            os.kill(pid, stop_signal)
+            print(f"[STOP] Solicitação de parada enviada para PID {pid}.")
         except (ProcessLookupError, PermissionError) as e:
-            print(f"[STOP] Processo {pid} nao encontrado ou sem permissao: {e}")
-        finally:
             PID_FILE.unlink(missing_ok=True)
+            print(f"[STOP] Processo {pid} nao encontrado ou sem permissao: {e}")
+        except Exception as e:
+            print(f"[STOP] Falha ao solicitar parada de PID {pid}: {e}")
 
     def _status(self) -> None:
         resp = self._query_status()
