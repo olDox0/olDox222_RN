@@ -3,7 +3,7 @@
 **Versão do plano:** 0.1 — rascunho para revisão  
 **Data:** 2026-11-28  
 **Fase:** implementação incremental / RH-01  
-**Estado:** RH-01 em execução; Etapas 1 a 4 validadas; Etapa 5 (drenagem orn-server) implementada, validação pendente  
+**Estado:** RH-01 em execução; Etapas 1 a 5 validadas  
 **Desenho associado:** [Rascunho de arquitetura e contratos](orn_runtime_hardening_design_draft_2026-11-28.md)  
 **Evidência técnica:** [EXP-012 — SiCDoxBridge no Alpine/QEMU](../research/alpine_orn_bridge_perf_2026-11-28.md)  
 **Experimento de backend:** [EXP-010 — CPU genérico vs. otimizado](../research/alpine_qwen_cpu_simd_benchmark_2026-11-27.md)
@@ -295,7 +295,7 @@ Implementado em `engine/core/executive.py`:
 
 ### Checkpoint de implementação — Etapa 5: orn-server e InferQueue — 2026-12-04
 
-**Estado:** auditoria concluída nos caminhos de runtime e drenagem implementada; testes focados pendentes no Windows / Python 3.12.4.
+**Estado:** auditoria concluída nos caminhos de runtime, drenagem implementada e validada no Windows / Python 3.12.4 (2026-12-04).
 
 **Achados em `engine/server/server.py`:**
 
@@ -326,12 +326,15 @@ Implementado em `engine/core/executive.py`:
 
 - `tests/test_server_shutdown.py`: drenagem de handlers ativos; worker não-daemon; lock mantido durante streaming; shutdown espera inferência nativa ativa e é idempotente; stream interrompido libera o lock; `orn-server stop` usa o sinal Windows esperado e preserva o PID file até a saída do servidor.
 
-**Validação pendente:**
+**Validação concluída (Windows / Python 3.12.4, 2026-12-04):**
 
-- `python -m pytest tests/test_server_shutdown.py tests/test_server_telemetry.py tests/test_server_web_entrypoints.py -q`
-- `python -m pytest tests/ -q`
+- Testes direcionados: `python -m pytest tests/test_server_shutdown.py tests/test_server_telemetry.py tests/test_server_web_entrypoints.py -q` — **16 aprovados, 0 falhas**.
+- Suíte completa: `python -m pytest tests/ -q` — **217 coletados, 202 aprovados, 15 falhas**.
+- As 15 falhas são idênticas às do baseline validado da Etapa 4: DoxoBoard (1), CLI/tutorial e defaults do think (3), CodeAssembler (4), índice local (1), probe CLI (3) e cache de streaming web (3).
+- Os cinco testes novos de `test_server_shutdown.py` passaram. Nenhuma falha nova foi observada após a drenagem do `orn-server`.
+- O resultado foi obtido no Windows com Python 3.12.4.
 
-A comparação da suíte completa deve usar o baseline da Etapa 4: **212 coletados, 197 aprovados e as mesmas 15 falhas preexistentes**. A Etapa 5 não deve ser marcada como validada antes dessa comparação. `InferQueue` continua preservada.
+**Conclusão do gate da Etapa 5:** validada. O servidor aguarda handlers e inferências ativos antes de liberar o backend, serializa o acesso ao modelo e mantém shutdown limpo/idempotente nos cenários cobertos. As 15 falhas preexistentes permanecem fora do escopo desta etapa. `InferQueue` continua preservada.
 
 ### Registro de isolamento da pesquisa Numpyless — 2026-12-04
 
