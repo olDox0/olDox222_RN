@@ -342,3 +342,70 @@ def test_direct_status_reports_unresolved_explicit_model_alias(
     )
     assert facade._bridge is None
 
+
+def test_direct_status_exposes_invalid_environment_model_alias(
+    monkeypatch, tmp_path: Path
+) -> None:
+    active_model = tmp_path / "active.gguf"
+    active_model.touch()
+    monkeypatch.delenv("ORN_MODEL_PATH", raising=False)
+    monkeypatch.setenv("ORN_MODEL_ALIAS", "missing-env-alias")
+    monkeypatch.setattr(model_catalog, "get_active_alias", lambda: "valid-active")
+    monkeypatch.setattr(
+        model_catalog,
+        "resolve_alias",
+        lambda alias: active_model if alias == "valid-active" else None,
+    )
+
+    facade = InferenceFacade(prefer="direct")
+    status = facade.status()
+
+    assert status["configuration_valid"] is False
+    assert "ORN_MODEL_ALIAS" in status["configuration_error"]
+    assert status["inference_config"]["model_alias"] == "missing-env-alias"
+    assert status["config_sources"]["model_alias"] == "environment:ORN_MODEL_ALIAS"
+    assert status["model_metadata"]["alias"] == "missing-env-alias"
+    assert status["model_metadata"]["file_status"] == "unresolved-alias"
+    assert facade._bridge is None
+
+
+def test_direct_status_exposes_invalid_active_catalog_alias(
+    monkeypatch,
+) -> None:
+    monkeypatch.delenv("ORN_MODEL_PATH", raising=False)
+    monkeypatch.delenv("ORN_MODEL_ALIAS", raising=False)
+    monkeypatch.setattr(model_catalog, "get_active_alias", lambda: "stale-active")
+    monkeypatch.setattr(model_catalog, "resolve_alias", lambda _alias: None)
+
+    facade = InferenceFacade(prefer="direct")
+    status = facade.status()
+
+    assert status["configuration_valid"] is False
+    assert "active_alias" in status["configuration_error"]
+    assert status["inference_config"]["model_alias"] == "stale-active"
+    assert status["config_sources"]["model_alias"] == "catalog:active_alias"
+    assert status["model_metadata"]["alias"] == "stale-active"
+    assert status["model_metadata"]["file_status"] == "unresolved-alias"
+    assert facade._bridge is None
+
+
+def test_direct_config_model_path_overrides_invalid_environment_alias_in_status(
+    monkeypatch, tmp_path: Path
+) -> None:
+    explicit_model = tmp_path / "explicit.gguf"
+    explicit_model.touch()
+    monkeypatch.setenv("ORN_MODEL_ALIAS", "missing-env-alias")
+    monkeypatch.setattr(model_catalog, "resolve_alias", lambda _alias: None)
+
+    facade = InferenceFacade(
+        prefer="direct",
+        direct_config=InferenceConfig(model_path=explicit_model),
+    )
+    status = facade.status()
+
+    assert status["configuration_valid"] is True
+    assert status["inference_config"]["model_path"] == str(explicit_model)
+    assert status["config_sources"]["model_path"] == "direct_config.model_path"
+    assert status["model_metadata"]["file_status"] == "present"
+    assert facade._bridge is None
+
