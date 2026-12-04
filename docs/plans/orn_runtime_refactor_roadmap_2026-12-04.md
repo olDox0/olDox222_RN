@@ -125,8 +125,9 @@ Web ---> ORNHandler ----------+         /         \
 
 **Checkpoint RH-02A — procedência e inspeção de modelo (2026-12-04):**
 - `resolve_bridge_config_with_sources()` agora resolve a configuração efetiva e registra a origem dos campos públicos: `direct_config`, ambiente, perfil de memória, defaults da Bridge ou default da facade.
-- `InferenceFacade.status()` passa a separar `requested_inference_config` de `inference_config` efetiva.
+- `InferenceFacade.status()` passa a separar `requested_inference_config` de `inference_config` efetiva e inclui `configuration_valid`.
 - O status direto registra alias selecionado, caminho do modelo, se é absoluto ou relativo ao diretório corrente, existência do arquivo e tamanho.
+- Caminho/alias explicitamente inválido retorna `configuration_valid=false` e `configuration_error`, sem esconder a causa; a criação da sessão continua rejeitando a seleção inválida.
 - Quando o alias possui metadados, o status pode exibir base/quantização e SHA-256 armazenado no cache local, marcado explicitamente como **não verificado**. O status não calcula hash nem carrega o modelo.
 - Foram adicionados testes em `tests/test_inference_facade_config.py` para precedência e procedência por ambiente/perfil, modelo ativo de catálogo, metadados e overrides explícitos.
 - A mudança de código e os testes foram publicados, mas ainda não foram executados no ambiente local do projeto. Não marcar este checkpoint como validado antes dos comandos de teste indicados abaixo.
@@ -147,7 +148,6 @@ Web ---> ORNHandler ----------+         /         \
 - executar os testes de configuração no Alpine/QEMU;
 - decidir/documentar a semântica de caminhos relativos. O comportamento atual do catálogo usa caminhos relativos ao diretório de trabalho do processo; o status agora explicita essa base, mas não a altera;
 - tratar explicitamente alias ambiental/ativo inexistente, para que status/diagnóstico não oculte uma tentativa inválida ao cair no modelo default;
-- fazer status representar caminhos explícitos inexistentes como configuração inválida sem mascarar a causa;
 - fechar o contrato de metadados locais e de verificação: status só informa hash armazenado; `model_catalog.verify_entry()` é que calcula e compara o arquivo;
 - resolver a discrepância de distribuição: o código comenta que `data/model_catalog.json` é versionado, mas `.gitignore` exclui `data/` e não há catálogo presente na branch. Decidir se o catálogo deve continuar por instalação ou se haverá somente um template versionado sem caminhos locais;
 - separar claramente seleção persistente de modelo (`orn models use`) de overrides temporários (`InferenceConfig`);
