@@ -89,9 +89,13 @@ class WebServer:
             self._serving_thread_id = threading.get_ident()
             self._serving = True
             previous_sigterm = None
+            previous_sigbreak = None
             if threading.current_thread() is threading.main_thread():
                 previous_sigterm = signal.getsignal(signal.SIGTERM)
                 signal.signal(signal.SIGTERM, self._handle_sigterm)
+                if hasattr(signal, "SIGBREAK"):
+                    previous_sigbreak = signal.getsignal(signal.SIGBREAK)
+                    signal.signal(signal.SIGBREAK, self._handle_sigterm)
             try:
                 self._srv.serve_forever()
             except KeyboardInterrupt:
@@ -101,6 +105,8 @@ class WebServer:
                 self._serving_thread_id = None
                 if previous_sigterm is not None:
                     signal.signal(signal.SIGTERM, previous_sigterm)
+                if previous_sigbreak is not None:
+                    signal.signal(signal.SIGBREAK, previous_sigbreak)
         finally:
             self.stop()
 
