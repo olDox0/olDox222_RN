@@ -83,22 +83,18 @@ Essa dívida terá trilha própria de triagem. Não deve bloquear alterações d
 Fluxo principal:
 
 ```text
-CLI / API Python / Web
-          |
-          v
-    SiCDoxExecutive
-          |
-          v
-    InferenceFacade
-       /       \
-      /         \
- direct       server
-   |             |
-   v             v
-SiCDoxBridge  orn-server
-   |             |
-   v             v
-Backend local  Backend do processo
+CLI ---> SiCDoxExecutive ----+
+                              |
+API Python -------------------+----> InferenceFacade
+                              |          /       \
+Web ---> ORNHandler ----------+         /         \
+                                      direct     server
+                                        |           |
+                                        v           v
+                                   SiCDoxBridge  orn-server
+                                        |           |
+                                        v           v
+                                   Backend local  Backend do processo
 ```
 
 ### Invariantes obrigatórios
