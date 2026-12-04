@@ -175,7 +175,7 @@ def _run_c_fix_loop(
     task: str,
     broken_code: str,
     issues: list[str],
-    bridge: "InferenceClient",
+    bridge: InferenceClient,
     max_retries: int,
     original_output: str,
 ) -> str:
@@ -314,7 +314,7 @@ def _run_assembler_fix(
     task: str,
     broken_code: str,
     issues: list[str],
-    bridge: "InferenceClient",
+    bridge: InferenceClient,
     validator: Any,
     max_retries: int,
     run_isolated: bool,
@@ -355,7 +355,7 @@ def _run_assembler_fix(
 def apply_code_hook(
     output: str,
     task: str,
-    bridge: "InferenceClient",
+    bridge: InferenceClient,
     validator: Any,
     max_retries: int = 1,
     run_isolated: bool = True,
