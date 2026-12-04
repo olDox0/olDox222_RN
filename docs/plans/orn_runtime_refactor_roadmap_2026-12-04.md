@@ -1,10 +1,10 @@
 # ORN — Roadmap consolidado da refatoração do Runtime
 
-**Versão:** 1.0 — revisão consolidada  
+**Versão:** 1.1 — RH-02 em execução  
 **Data:** 2026-12-04  
 **Branch de referência:** `feat/runtime-ownership-stage-1-alpine`  
-**HEAD do código validado:** `ab68199b5ae131fd3f8cea6fe904ac0a18f02163`  
-**HEAD documental após consolidação:** `db6421f6de2a851408b45e8fa847e35843d7c117`  
+**Último HEAD plenamente validado:** `ab68199b5ae131fd3f8cea6fe904ac0a18f02163`  
+**Estado atual:** trabalho RH-02 publicado na branch; testes novos aguardam validação local  
 **Plano de execução histórico:** [ORN Runtime Hardening Blitz](orn_runtime_hardening_blitz_2026-11-28.md)  
 **Decisões:** [ADR-001](../decisions/ADR-001-inference-facade.md), [ADR-002](../decisions/ADR-002-runtime-ownership.md), [ADR-003](../decisions/ADR-003-inference-config-contract.md)
 
@@ -114,27 +114,54 @@ Web ---> ORNHandler ----------+         /         \
 
 ### RH-02 — Configuração, modelo e capacidades da máquina [P0]
 
-**Estado:** parcialmente implementado; próximo trabalho recomendado.
+**Estado:** implementação parcial de procedência e metadados publicada; validação local pendente.
 
-**Concluído:**
+**Concluído antes deste checkpoint:**
 - contrato público `InferenceConfig` e injeção `direct_config`;
 - adaptação interna para `BridgeConfig`;
 - validações dos campos e precedência de overrides explícitos;
-- caminho/alias explícitos sem fallback silencioso;
-- seleção persistente do modelo continua no catálogo atual.
+- caminho/alias explicitamente fornecidos por `InferenceConfig` sem fallback silencioso;
+- seleção persistente de modelo continua no `model_catalog`, com `ModelRegistry` como facade interna sobre o mesmo catálogo.
 
-**Pendente:**
-- completar o inventário dos campos `BridgeConfig`, variáveis `ORN_*`, defaults e origens;
-- fechar a semântica de origem no `InferenceFacade.status()` para cada campo relevante, sem declarar como `default` o que veio de outra fonte;
-- definir e testar caminhos relativos/absolutos e comportamento do modelo herdado do ambiente;
-- verificar integridade/metadados/checksum quando o catálogo tiver essa informação;
-- separar claramente seleção persistente de modelo (`orn models use`) de overrides temporários (`InferenceConfig`);
+**Checkpoint RH-02A — procedência e inspeção de modelo (2026-12-04):**
+- `resolve_bridge_config_with_sources()` agora resolve a configuração efetiva e registra a origem dos campos públicos: `direct_config`, ambiente, perfil de memória, defaults da Bridge ou default da facade.
+- `InferenceFacade.status()` passa a separar `requested_inference_config` de `inference_config` efetiva.
+- O status direto registra alias selecionado, caminho do modelo, se é absoluto ou relativo ao diretório corrente, existência do arquivo e tamanho.
+- Quando o alias possui metadados, o status pode exibir base/quantização e SHA-256 armazenado no cache local, marcado explicitamente como **não verificado**. O status não calcula hash nem carrega o modelo.
+- Foram adicionados testes em `tests/test_inference_facade_config.py` para precedência e procedência por ambiente/perfil, modelo ativo de catálogo, metadados e overrides explícitos.
+- A mudança de código e os testes foram publicados, mas ainda não foram executados no ambiente local do projeto. Não marcar este checkpoint como validado antes dos comandos de teste indicados abaixo.
+
+**Inventário observado de configuração:**
+- Modelo: `ORN_MODEL_PATH`, `ORN_MODEL_ALIAS`, alias ativo em `model_catalog`, caminho default da Bridge.
+- Perfil/limite: `ORN_MEMORY_PROFILE`, `ORN_ACTIVE_WINDOW`.
+- Sampling: `ORN_MIN_P`; temperatura, top-p, top-k e repeat-penalty não possuem override ambiental neste arquivo e permanecem nos defaults da Bridge ou em `InferenceConfig`.
+- KV/RoPE: `ORN_CACHE_TYPE_K`, `ORN_CACHE_TYPE_V`, `ORN_ROPE_FREQ_BASE`, `ORN_ROPE_FREQ_SCALE`, `ORN_FLASH_ATTN`.
+- Memória/execução: `ORN_USE_MMAP`, `ORN_USE_MLOCK`, `ORN_NO_ALLOC`, `ORN_PIN_THREADS`, `ORN_CONT_BATCHING`.
+- CPU: `ORN_CPU_MASK`, `ORN_CPUSET`.
+- Contexto/memoização: `ORN_REPETITION_MEMO`, `ORN_REPETITION_MEMO_SIZE`, `ORN_CONTEXT_ROTATION`, `ORN_CONTEXT_COMPACT_RATIO`.
+- Limite de resposta interno: `ORN_RESPONSE_HARD_LIMIT`.
+- Seleção de backend `ORN_NATIVE_BACKEND` fica para RH-03, não deve ser confundida com configuração de modelo.
+
+**Pendências restantes:**
+- testar as mudanças novas no Windows e corrigir qualquer divergência real entre origem reportada e valor efetivo;
 - executar os testes de configuração no Alpine/QEMU;
+- decidir/documentar a semântica de caminhos relativos. O comportamento atual do catálogo usa caminhos relativos ao diretório de trabalho do processo; o status agora explicita essa base, mas não a altera;
+- tratar explicitamente alias ambiental/ativo inexistente, para que status/diagnóstico não oculte uma tentativa inválida ao cair no modelo default;
+- fazer status representar caminhos explícitos inexistentes como configuração inválida sem mascarar a causa;
+- fechar o contrato de metadados locais e de verificação: status só informa hash armazenado; `model_catalog.verify_entry()` é que calcula e compara o arquivo;
+- resolver a discrepância de distribuição: o código comenta que `data/model_catalog.json` é versionado, mas `.gitignore` exclui `data/` e não há catálogo presente na branch. Decidir se o catálogo deve continuar por instalação ou se haverá somente um template versionado sem caminhos locais;
+- separar claramente seleção persistente de modelo (`orn models use`) de overrides temporários (`InferenceConfig`);
 - decidir, em trabalho separado, se `orn config` ganhará persistência para opções além do modelo.
+
+**Validação local pendente:**
+```cmd
+python -m pytest tests/test_inference_config.py tests/test_inference_facade_config.py tests/test_kv_cache_options.py tests/test_native_backend_selection.py -q
+python -m pytest tests/ -q
+```
 
 **Não fazer nesta etapa:** criar `orn_config.json`, duplicar o catálogo ou transmitir configuração local pelo protocolo TCP.
 
-**Gate RH-02:** configuração determinística e inspecionável; modelo escolhido e origem explicados; testes Windows e Alpine aprovados.
+**Gate RH-02:** configuração determinística e inspecionável; modelo escolhido, origem, validade e metadados explicados; testes Windows e Alpine aprovados.
 
 ### RH-03 — Backend, compatibilidade e lifecycle restante [P0]
 
