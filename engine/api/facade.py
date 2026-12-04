@@ -15,6 +15,7 @@ import os
 import sys
 import logging
 import threading
+from pathlib import Path
 import time
 from typing import Any, Iterator, Literal
 
@@ -239,10 +240,96 @@ class InferenceFacade:
             resolve_bridge_config_with_sources,
         )
 
-        resolved, sources, model_alias = resolve_bridge_config_with_sources(
-            self._direct_config
-        )
         configured = self._direct_config
+        requested = {}
+        if configured is not None:
+            requested = {
+                field.name: (
+                    str(getattr(configured, field.name))
+                    if field.name == "model_path"
+                    and getattr(configured, field.name) is not None
+                    else getattr(configured, field.name)
+                )
+                for field in fields(configured)
+                if getattr(configured, field.name) is not None
+            }
+
+        try:
+            resolved, sources, model_alias = resolve_bridge_config_with_sources(
+                configured
+            )
+        except ValueError as exc:
+            # A validação estrita continua valendo para ask()/criação da Bridge,
+            # mas status deve conseguir explicar um caminho/alias explícito inválido.
+            if configured is None or (
+                configured.model_path is None
+                and configured.model_alias is None
+            ):
+                raise
+
+            model_path = (
+                Path(configured.model_path).expanduser()
+                if configured.model_path is not None
+                else None
+            )
+            file_status = "unresolved-alias"
+            size_bytes = None
+            if model_path is not None:
+                try:
+                    stat = model_path.stat()
+                    if model_path.is_file():
+                        file_status = "present"
+                        size_bytes = stat.st_size
+                    else:
+                        file_status = "not-a-file"
+                except OSError:
+                    file_status = "missing"
+
+            source = (
+                "direct_config.model_path"
+                if model_path is not None
+                else "direct_config.model_alias"
+            )
+            return {
+                "configuration_owner": "client",
+                "configuration_valid": False,
+                "configuration_error": str(exc),
+                "model_loaded": False,
+                "inference_config": {
+                    "model_path": str(model_path) if model_path is not None else None,
+                    "model_alias": configured.model_alias,
+                },
+                "requested_inference_config": requested,
+                "config_sources": {
+                    "model_path": source,
+                    "model_alias": (
+                        source if configured.model_alias is not None else "not-selected"
+                    ),
+                },
+                "model_metadata": {
+                    "alias": configured.model_alias,
+                    "path": str(model_path) if model_path is not None else None,
+                    "path_is_absolute": (
+                        model_path.is_absolute() if model_path is not None else None
+                    ),
+                    "relative_path_base": (
+                        "process-working-directory"
+                        if model_path is not None and not model_path.is_absolute()
+                        else None
+                    ),
+                    "file_status": file_status,
+                    "size_bytes": size_bytes,
+                    "size_mb": (
+                        round(size_bytes / (1024 * 1024), 2)
+                        if size_bytes is not None else None
+                    ),
+                    "checksum": {
+                        "sha256": None,
+                        "state": "not-recorded",
+                    },
+                },
+            }
+
         effective = {
             "model_path": str(resolved.model_path),
             "model_alias": model_alias,
@@ -262,22 +349,7 @@ class InferenceFacade:
             "min_p": resolved.min_p,
         }
 
-        # Reporta a configuração solicitada além da efetiva: isso torna
-        # explícito quando a normalização (ex.: active_window <= n_ctx)
-        # alterou um override antes de chegar ao backend.
-        requested = {}
-        if configured is not None:
-            requested = {
-                field.name: (
-                    str(getattr(configured, field.name))
-                    if field.name == "model_path"
-                    and getattr(configured, field.name) is not None
-                    else getattr(configured, field.name)
-                )
-                for field in fields(configured)
-                if getattr(configured, field.name) is not None
-            }
-
+        model_metadata = describe_model(resolved, model_alias)
         model_loaded = False
         if self._bridge is not None:
             try:
@@ -289,11 +361,12 @@ class InferenceFacade:
 
         return {
             "configuration_owner": "client",
+            "configuration_valid": model_metadata["file_status"] == "present",
             "model_loaded": model_loaded,
             "inference_config": effective,
             "requested_inference_config": requested,
             "config_sources": sources,
-            "model_metadata": describe_model(resolved, model_alias),
+            "model_metadata": model_metadata,
         }
 
     # ── Estado e seleção de transporte ───────────────────────────────
