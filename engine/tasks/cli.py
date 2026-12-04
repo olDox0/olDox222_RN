@@ -91,7 +91,10 @@ def task_run(
     Display.thinking(f"Objetivo: {goal_text}")
 
     t0 = time.perf_counter()
-    result_task = runner.run(task.id)
+    try:
+        result_task = runner.run(task.id)
+    finally:
+        runner.close()
     elapsed = round(time.perf_counter() - t0, 2)
 
     Display.separator()
@@ -196,7 +199,10 @@ def task_resume(task_id: str, workspace: str, stream: bool) -> None:
 
     Display.section("TASK RESUME", task.id)
     t0 = time.perf_counter()
-    res = runner.run(task.id)
+    try:
+        res = runner.run(task.id)
+    finally:
+        runner.close()
     elapsed = round(time.perf_counter() - t0, 2)
 
     if res.status == TaskStatus.DONE:
