@@ -27,6 +27,8 @@ def _clean_environment(monkeypatch) -> None:
     for key in _ENV_KEYS:
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setattr(model_catalog, "resolve_active_model", lambda: None)
+    monkeypatch.setattr(model_catalog, "get_active_alias", lambda: None)
+    monkeypatch.setattr(model_catalog, "resolve_alias", lambda _alias: None)
 
 
 def test_inference_config_is_immutable() -> None:
