@@ -324,7 +324,7 @@ Implementado em `engine/core/executive.py`:
 
 **Testes adicionados:**
 
-- `tests/test_server_shutdown.py`: drenagem de handlers ativos; worker não-daemon; lock mantido durante streaming; shutdown espera inferência nativa ativa e é idempotente; stream interrompido libera o lock.
+- `tests/test_server_shutdown.py`: drenagem de handlers ativos; worker não-daemon; lock mantido durante streaming; shutdown espera inferência nativa ativa e é idempotente; stream interrompido libera o lock; `orn-server stop` usa o sinal Windows esperado e preserva o PID file até a saída do servidor.
 
 **Validação pendente:**
 
