@@ -30,21 +30,21 @@ if os.path.exists(_b):
     import importlib.util as _u; _s = _u.spec_from_file_location("_vb", _b)
     _m = _u.module_from_spec(_s); _s.loader.exec_module(_m); _m.ignite(__file__, globals())
 # [/DOXOADE:VULCAN]
-
-import click
-import json
 import os
+import sys
+import json
+import time
 import re
 import subprocess
-import sys
-import time
 from pathlib import Path
-from pathlib import Path as _P
+import click
 
-from engine.core.executive import SiCDoxExecutive  # noqa: PLC0415
-from engine.tools.server_client import query as server_query  # noqa: PLC0415
+from pathlib import Path
+
 from engine.ui.display import Display
 
+from engine.tools.server_client import query as server_query  # noqa: PLC0415
+from engine.core.executive import SiCDoxExecutive  # noqa: PLC0415
 
 #from engine.core.import_hook import install_lazy_imports
 #install_lazy_imports([
@@ -133,140 +133,6 @@ def process_result(result, **kwargs):
 # think — MVP [Fase 1 ATIVO]
 # ---------------------------------------------------------------------------
 
-@click.command("native-think")
-@click.argument("prompt")
-@click.option("--stream", is_flag=True, help="Habilitar streaming de tokens em tempo real")
-@click.option("--max-tokens", "-m", default=128, help="Máximo de tokens a gerar (default: 128)")
-@click.option("--model", default="models/sicdox/qwen2.5-coder-0.5b-instruct-q2_k.gguf", help="Caminho do modelo GGUF")
-@click.option("--native/--python", default=True, help="Usar bridge nativo (default: nativo)")
-def native_think(prompt: str, stream: bool, max_tokens: int, model: str, native: bool):
-    """
-    Pergunte ao ORN
-    
-    Exemplos:
-        orn think "Explique recursão"
-        orn think "Escreva um poema" --stream
-        orn think "Código Python" --stream --max-tokens 64
-    """
-    try:
-        if native:
-            from engine.core.llm_bridge_native import NativeLLMBridge
-            bridge = NativeLLMBridge(model)
-        else:
-            # Fallback para llama-cpp-python se necessário
-            from engine.core.llm_bridge import SiCDoxBridge
-            bridge = SiCDoxBridge()
-        
-        if stream:
-            # Modo streaming
-            print(f"[STREAM] Prompt: {prompt}\n", file=sys.stderr)
-            
-            token_count = 0
-            
-            def on_token(piece: str) -> int:
-                """Callback para cada token gerado"""
-                nonlocal token_count
-                print(piece, end='', flush=True)
-                token_count += 1
-                return 0
-            
-            try:
-                rc = bridge.generate_stream(prompt, max_tokens, on_token)
-                print("\n", file=sys.stderr)
-                if rc != 0:
-                    print(f"[INFO] Geração interrompida (rc={rc})", file=sys.stderr)
-                else:
-                    print(f"[INFO] {token_count} tokens gerados", file=sys.stderr)
-            except KeyboardInterrupt:
-                print("\n[INFO] Interrompido pelo usuário", file=sys.stderr)
-                sys.exit(0)
-        else:
-            # Modo síncrono
-            print(f"[SYNC] Gerando resposta...\n", file=sys.stderr)
-            result = bridge.generate(prompt, max_tokens)
-            print(result)
-    
-    except FileNotFoundError as e:
-        print(f"[ERRO] {e}", file=sys.stderr)
-        print("\nDica: Compile o wrapper nativo primeiro:", file=sys.stderr)
-        print("  doxoade metalcraft --file metalcraft.toml", file=sys.stderr)
-        sys.exit(1)
-    
-    except Exception as e:
-        print(f"[ERRO] {e}", file=sys.stderr)
-        sys.exit(1)
-
-def _run_think_stream(prompt: str, max_tokens: int) -> None:
-    """Streaming nativo via orn.dll — Milestone 4."""
-    import time
-    from pathlib import Path
-    
-    # Resolver modelo ativo
-    model_path = os.environ.get("ORN_MODEL_ALIAS")
-    if not model_path:
-        try:
-            from engine.training.registry import ModelRegistry
-            entry = ModelRegistry().get_active()
-            if entry and entry.path.exists():
-                model_path = str(entry.path)
-        except Exception:
-            pass
-    if not model_path:
-        model_path = str(
-            Path("models/sicdox/qwen2.5-coder-0.5b-instruct-q2_k.gguf")
-        )
-    
-    if not Path(model_path).exists():
-        Display.error(f"Modelo não encontrado: {model_path}")
-        raise SystemExit(1)
-    
-    try:
-        from engine.core.llm_bridge_native import NativeLLMBridge
-        bridge = NativeLLMBridge(model_path)
-    except FileNotFoundError as exc:
-        Display.error(str(exc))
-        Display.info("Dica: doxoade metalcraft --file metalcraft.toml")
-        raise SystemExit(1)
-    except RuntimeError as exc:
-        Display.error(f"Falha na inicialização: {exc}")
-        raise SystemExit(1)
-    
-    Display.banner()
-    Display.thinking(prompt)
-    Display.separator()
-    
-    t_start = time.perf_counter()
-    state = {"first_token_t": None, "tokens": 0, "chars": 0}
-    
-    def on_token(piece: str) -> int:
-        if state["first_token_t"] is None:
-            state["first_token_t"] = time.perf_counter()
-            ttft = state["first_token_t"] - t_start
-            Display.info(f"TTFT: {ttft:.3f}s")
-        print(piece, end="", flush=True)
-        state["tokens"] += 1
-        state["chars"] += len(piece)
-        return 0
-    
-    try:
-        rc = bridge.generate_stream(prompt, max_tokens=max_tokens, callback=on_token)
-    except KeyboardInterrupt:
-        print()
-        Display.warn("Interrompido pelo usuário.")
-        rc = -1
-    
-    t_total = time.perf_counter() - t_start
-    ttft = (state["first_token_t"] or t_start) - t_start
-    tps = state["tokens"] / t_total if t_total > 0 else 0
-    
-    print()  # quebra de linha após stream
-    Display.separator()
-    Display.info(
-        f"stream: {state['tokens']} tokens | "
-        f"TTFT {ttft:.3f}s | total {t_total:.3f}s | "
-        f"{tps:.1f} tok/s | rc={rc}"
-    )
-
 @cli.command()
 @click.argument("prompt", nargs=-1, required=True)
 @click.option("--file", "-f", "context_file",
@@ -296,17 +162,10 @@ def _run_think_stream(prompt: str, max_tokens: int) -> None:
               help="Ativa telemetria detalhada para modo direto (grava telemetry/direct_runtime.jsonl).")
 @click.option("--consult", is_flag=True, default=False,
               help="Enriquece prompt com contexto do acervo Consult (FTS5).")
-@click.option("--telemetry", is_flag=True, default=False,
-              help="Ativa telemetria detalhada para modo direto.")
-@click.option("--consult", is_flag=True, default=False,
-              help="Enriquece prompt com contexto do acervo Consult (FTS5).")
-@click.option("--stream", is_flag=True, default=False,
-              help="Streaming nativo de tokens em tempo real (via orn.dll).")
 def think(prompt: tuple[str, ...], context_file: str | None,
           raw: bool, tokens: int | None, direct: bool, consult: bool,
           search: str | None, search_code_only: bool, drawer_first: bool,
-          drawer_only: bool, drawer_auto_save: bool, no_auto: bool, telemetry: bool,
-          stream: bool) -> None:
+          drawer_only: bool, drawer_auto_save: bool, no_auto: bool, telemetry: bool) -> None:
     """Pergunta livre ao Qwen. Ex: orn think 'como faço X em Python?'"""
     import time
 
@@ -314,12 +173,6 @@ def think(prompt: tuple[str, ...], context_file: str | None,
 
     telemetry_enabled = telemetry or (os.environ.get("ORN_TELEMETRY", "") == "1")
     question = " ".join(prompt).strip()
-    
-    # Milestone 4: fast-path streaming nativo (contorna Executive)
-    if stream:
-        _run_think_stream(question, tokens or 128)
-        return
-    
     context_blocks: list[str] = []
 
     consult_hint = ""
@@ -473,8 +326,8 @@ def think(prompt: tuple[str, ...], context_file: str | None,
                 f"{ctx_text}\n"
                 f"[CTX-END]\n"
             )
-        except OSError as e:
-            print(e)
+        except OSError:
+            pass
 
     if drawer_only and drawer_snippet is None:
         raise click.ClickException(
@@ -523,8 +376,8 @@ def think(prompt: tuple[str, ...], context_file: str | None,
                 if result.ok:
                     Display.success(f"[AUTO] Contexto: {result.source}")
                     context_blocks.append(result.to_prompt_block())
-            except Exception as e:
-                print(e)
+            except Exception:
+                pass
 
     full_prompt = question
     if context_blocks:
@@ -733,10 +586,9 @@ def _lint_python_text(text: str) -> list[str]:
 # Session REPL — helpers (nível de módulo, antes do decorator)
 # ─────────────────────────────────────────────────────────────
 _SESSION_ALIASES = {
-    "help":        "/help",        "?":       "/help",
-    "open":        "/open",
-    "think":       "/think",       # ← NOVO
-    "fix":         "/fix",
+    "help":       "/help",       "?":      "/help",
+    "open":       "/open",
+    "fix":        "/fix",
     "fix-symbol": "/fix-symbol",
     "fix-auto":   "/fix-auto",
     "apply":      "/apply",      "diff":   "/diff",
@@ -748,8 +600,6 @@ _SESSION_HELP = """
   Comandos disponíveis (aceitam /cmd, \\cmd, cmd ou cmd:):
 
     /help                  Esta ajuda
-    /think <prompt>        Pergunta livre ao modelo (modo síncrono)
-    /think <prompt> --stream  Pergunta com streaming progressivo
     /open <arquivo>        Abre arquivo para edição
     /fix <instrução>       Gera patch, mostra diff e pede confirmação
     /fix-symbol <instrução> Fix cirúrgico (só alvo) — erro se não resolver
@@ -869,8 +719,8 @@ def session_cmd(initial_file):
             tag = f"📄 {current_file}" if current_file else "∅"
             try:
                 raw_input = input(f"orn[{tag}]> ").strip()
-            except (EOFError, KeyboardInterrupt) as e:
-                print(e)
+            except (EOFError, KeyboardInterrupt):
+                print()
                 break
 
             if not raw_input:
@@ -881,64 +731,6 @@ def session_cmd(initial_file):
             # ── Saída ──────────────────────────────────────
             if cmd in ("/exit", "/quit"):
                 break
-
-            # ── /think <prompt> [--stream] ──────────────────
-            if cmd.startswith("/think "):
-                rest = cmd[6:].strip()
-                use_stream = "--stream" in rest
-                prompt = rest.replace("--stream", "").strip()
-                
-                if not prompt:
-                    Display.warn("Use: /think <prompt> [--stream]")
-                    continue
-                
-                if use_stream:
-                    # Modo streaming — usa NativeLLMBridge diretamente
-                    Display.info(f"[STREAM] {prompt}")
-                    Display.separator()
-                    
-                    from engine.core.llm_bridge_native import NativeLLMBridge
-                    import time
-                    
-                    # Carregar modelo ativo
-                    model_path = "models/sicdox/qwen2.5-coder-0.5b-instruct-q2_k.gguf"
-                    bridge = NativeLLMBridge(model_path, n_ctx=2048, n_threads=2)
-                    
-                    t_start = time.perf_counter()
-                    state = {"first_t": None, "tokens": 0}
-                    
-                    def on_token(piece: str) -> int:
-                        if state["first_t"] is None:
-                            state["first_t"] = time.perf_counter()
-                            ttft = state["first_t"] - t_start
-                            print(f"\n[TTFT: {ttft:.3f}s] ", end="", flush=True)
-                        print(piece, end="", flush=True)
-                        state["tokens"] += 1
-                        return 0
-                    
-                    try:
-                        rc = bridge.generate_stream(prompt, max_tokens=128, callback=on_token)
-                        print()  # quebra de linha
-                        Display.separator()
-                        Display.success(f"{state['tokens']} tokens gerados")
-                    except KeyboardInterrupt:
-                        print()
-                        Display.warn("Interrompido pelo usuário.")
-                    finally:
-                        # Liberar recursos
-                        del bridge
-                else:
-                    # Modo síncrono — usa Executive
-                    result = ex.process_goal(intent="think", payload=prompt, context={})
-                    if result.success:
-                        Display.separator()
-                        print(result.output)
-                        Display.separator()
-                    else:
-                        for e in result.errors:
-                            Display.error(e)
-                
-                continue
 
             # ── /help ──────────────────────────────────────
             if cmd == "/help":
@@ -1090,8 +882,7 @@ def diagnose(target: str, run_script: bool, timeout: int) -> None:
                 Display.warn(f"[RUN] retorno={proc.returncode}")
                 if proc.stderr.strip():
                     Display.info(proc.stderr.strip().splitlines()[-1])
-        except subprocess.TimeoutExpired as e:
-            print(e)
+        except subprocess.TimeoutExpired:
             run_fail = True
             Display.warn("[RUN] timeout expirado.")
 
@@ -1569,8 +1360,8 @@ def _display_profile(last: int) -> None:
             continue
         try:
             entries.append(json.loads(line))
-        except json.JSONDecodeError as e:
-            print(e)
+        except json.JSONDecodeError:
+            pass
 
     recent = [e for e in entries if e.get("v") == 1][-last:]
     if not recent:
@@ -1653,8 +1444,8 @@ def brain(clear: bool, last: int, json_output: bool, profile: bool) -> None:
                     continue
                 try:
                     entries.append(json.loads(line))
-                except json.JSONDecodeError as e:
-                    print(e)
+                except json.JSONDecodeError:
+                    pass
 
         # Filtra por tipo de entrada — bridge e CLI escrevem linhas distintas
         infer_entries = [e for e in entries if "prompt_tokens" in e and "infer_s" in e]
@@ -2096,8 +1887,8 @@ def models_merge(adapter: str, base: str, out: str, scale: str, force: bool) -> 
             r = cfg.get("r", 8)
             alpha = cfg.get("lora_alpha", 16)
             Display.kv("scale", f"auto (alpha/r = {alpha}/{r} = {alpha/r:.2f})")
-        except Exception as e:
-            print(e)
+        except Exception:
+            pass
 
     result = merge_lora(
         base_gguf=_P(base),
@@ -2487,8 +2278,7 @@ def data_list() -> None:
             s = m.get("stats", {})
             print(f"  {name:<24} {s.get('train', 0):>5} train / "
                   f"{s.get('val', 0):>4} val")
-        except Exception as e:
-            print(e)
+        except Exception:
             print(f"  {name:<24} (manifest ilegível)")
 
 
@@ -2685,8 +2475,8 @@ def _print_adapter_status(d: Path, compact: bool = False) -> None:
             c = json.loads(cfg_p.read_text(encoding="utf-8"))
             r_str = str(c.get("r", "?"))
             a_str = str(c.get("lora_alpha", "?"))
-        except Exception as e:
-            print(e)
+        except Exception:
+            pass
     if compact:
         print(f"  {d.name:<30} r={r_str} α={a_str}")
     else:

@@ -11,8 +11,6 @@
 extern "C" {
 #endif
 
-ORN_API int orn_test_single_decode(const char* text);
-
 ORN_API int orn_init(const char* model_path, int n_ctx, int n_threads);
 
 ORN_API int orn_infer(
@@ -34,30 +32,6 @@ ORN_API int orn_infer_stream(
 );
 
 ORN_API void orn_free(void);
-
-/* ────────────────────────────────────────────────────────────────────
- * M5.1 — KV Cache Persistence (2026-12-02)
- * Ver blitz_numpyless_research.md § M5.1 para o contrato completo.
- * ABI: header 64 bytes, little-endian (Windows x86-64).
- * ──────────────────────────────────────────────────────────────────── */
-
-/* Retorna o llama_context* ativo. NULL se não inicializado. */
-ORN_API void* orn_get_ctx(void);
-
-/* Serializa KV cache + estado do contexto em arquivo binário.
- * model_hash_16: primeiros 16 bytes de SHA256(model.gguf).
- * Retorna 0 em sucesso; <0 em erro (ver ORN_ERR_* no .c). */
-ORN_API int orn_save_kv(const char* path, const void* model_hash_16);
-
-/* Carrega KV cache de arquivo binário. Valida magic → version →
- * model_hash → n_ctx → crc32 → aplica (via llama_state_set_data).
- * Retorna 0 em sucesso; <0 em erro. */
-ORN_API int orn_load_kv(const char* path, const void* model_hash_16);
-
-/* Info do KV. Qualquer out_* pode ser NULL. */
-ORN_API int orn_kv_info(int* out_ctx_size,
-                        unsigned long long* out_state_size,
-                        void* out_model_hash_16);
 
 #ifdef __cplusplus
 }

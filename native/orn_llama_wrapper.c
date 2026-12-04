@@ -11,9 +11,7 @@
 #define ORN_MAX_PIECE_BYTES  512
 
 static struct llama_model       * g_model   = NULL;
-//static struct llama_context     * g_ctx     = NULL;
-static struct llama_context     * g_ctx;     /* ou nome similar */
-static int g_n_ctx;
+static struct llama_context     * g_ctx     = NULL;
 static struct llama_sampler     * g_smpl    = NULL;
 static const struct llama_vocab * g_vocab   = NULL;
 static int g_ready = 0;
@@ -96,8 +94,6 @@ int orn_init(const char* model_path, int n_ctx, int n_threads)
     cparams.n_threads_batch = cparams.n_threads;
 
     g_ctx = llama_init_from_model(g_model, cparams);
-    g_n_ctx = n_ctx;
-    
     if (!g_ctx) { orn_free(); return -3; }
 
     struct llama_sampler_chain_params sparams = llama_sampler_chain_default_params();
@@ -116,158 +112,12 @@ int orn_init(const char* model_path, int n_ctx, int n_threads)
     g_batch_ready = 1;
 
     int32_t n_vocab = llama_vocab_n_tokens(g_vocab);
-    // Temperatura mais baixa = mais determinístico
-    llama_sampler_chain_add(g_smpl, llama_sampler_init_temp(0.2f));
-    // Top-p sampling
-    llama_sampler_chain_add(g_smpl, llama_sampler_init_top_p(0.9f, 1));
-    // Min-p para filtrar tokens improváveis
+    llama_sampler_chain_add(g_smpl, llama_sampler_init_penalties(n_vocab, 64, 1.30f, 0.0f, 0.0f)); // 1.15f repeat_penalty
     llama_sampler_chain_add(g_smpl, llama_sampler_init_min_p(0.05f, 1));
-    // Penalties suaves
-    llama_sampler_chain_add(g_smpl, llama_sampler_init_penalties(n_vocab, 64, 1.1f, 0.0f, 0.0f));
-    // Distribuição final
+    llama_sampler_chain_add(g_smpl, llama_sampler_init_temp(0.40f));
     llama_sampler_chain_add(g_smpl, llama_sampler_init_dist((uint32_t)time(NULL)));
 
     g_ready = 1;
-    return 0;
-}
-
-/* ────────────────────────────────────────────────────────────────────
- * M5.1 — KV Cache Persistence (2026-12-02)
- * Protocolo: ProDeNov 5.4 (integridade de dados).
- * Referência: blitz_numpyless_research.md § M5.1.
- * ──────────────────────────────────────────────────────────────────── */
-
-/* Header binário 64 bytes, little-endian (x86-64 Windows). */
-#pragma pack(push, 1)
-typedef struct {
-    unsigned char      magic[8];          /* "ORNKV\0\0\0" */
-    unsigned int       version;           /* = 1 */
-    unsigned int       n_ctx;             /* contexto no momento do save */
-    unsigned char      model_hash_16[16]; /* SHA256(model.gguf)[:16] */
-    unsigned int       crc32;             /* CRC32 IEEE 802.3 do payload */
-    unsigned long long payload_size;      /* bytes de llama_state_get_data */
-    unsigned char      reserved[20];      /* zeros — reserva p/ flags futuras */
-} orn_kv_header_t;
-#pragma pack(pop)
-
-#define ORN_ERR_NULL_ARG      -1
-#define ORN_ERR_NOT_INIT      -2
-#define ORN_ERR_BAD_MAGIC     -3
-#define ORN_ERR_NCTX_OVERFLOW -4
-#define ORN_ERR_HASH_MISMATCH -5
-#define ORN_ERR_CRC_MISMATCH  -6
-#define ORN_ERR_SIZE_MISMATCH -7
-#define ORN_ERR_IO            -8
-
-static unsigned char g_last_hash[16] = {0};
-
-/* CRC32 IEEE 802.3 — implementação local, zero deps.
- * Ref: https://en.wikipedia.org/wiki/Cyclic_redundancy_check */
-static unsigned int orn_crc32(const unsigned char* data, size_t len) {
-    static unsigned int table[256];
-    static int init = 0;
-    if (!init) {
-        for (unsigned int i = 0; i < 256; i++) {
-            unsigned int c = i;
-            for (int k = 0; k < 8; k++)
-                c = (c & 1u) ? (0xEDB88320u ^ (c >> 1)) : (c >> 1);
-            table[i] = c;
-        }
-        init = 1;
-    }
-    unsigned int crc = 0xFFFFFFFFu;
-    for (size_t i = 0; i < len; i++)
-        crc = table[(crc ^ data[i]) & 0xFFu] ^ (crc >> 8);
-    return crc ^ 0xFFFFFFFFu;
-}
-
-ORN_API void* orn_get_ctx(void) {
-    return (void*)g_ctx;   /* nome da global existente — conferir no topo do .c */
-}
-
-ORN_API int orn_save_kv(const char* path, const void* model_hash_16) {
-    if (!path || !model_hash_16) return ORN_ERR_NULL_ARG;
-    if (!g_ctx) return ORN_ERR_NOT_INIT;
-
-    size_t state_size = llama_state_get_size(g_ctx);
-    if (state_size == 0) return ORN_ERR_SIZE_MISMATCH;
-
-    unsigned char* payload = (unsigned char*)malloc(state_size);
-    if (!payload) return ORN_ERR_IO;
-
-    size_t written = llama_state_get_data(g_ctx, payload, state_size);
-    if (written != state_size) { free(payload); return ORN_ERR_SIZE_MISMATCH; }
-
-    orn_kv_header_t hdr;
-    memset(&hdr, 0, sizeof(hdr));
-    memcpy(hdr.magic, "ORNKV\0\0\0", 8);
-    hdr.version = 1;
-    hdr.n_ctx = (unsigned int)g_n_ctx;
-    memcpy(hdr.model_hash_16, model_hash_16, 16);
-    hdr.crc32 = orn_crc32(payload, state_size);
-    hdr.payload_size = (unsigned long long)state_size;
-
-    FILE* f = fopen(path, "wb");
-    if (!f) { free(payload); return ORN_ERR_IO; }
-    if (fwrite(&hdr, sizeof(hdr), 1, f) != 1 ||
-        fwrite(payload, 1, state_size, f) != state_size) {
-        fclose(f); free(payload); return ORN_ERR_IO;
-    }
-    fclose(f);
-    free(payload);
-    memcpy(g_last_hash, model_hash_16, 16);
-    return 0;
-}
-
-ORN_API int orn_load_kv(const char* path, const void* model_hash_16) {
-    if (!path || !model_hash_16) return ORN_ERR_NULL_ARG;
-    if (!g_ctx) return ORN_ERR_NOT_INIT;
-
-    FILE* f = fopen(path, "rb");
-    if (!f) return ORN_ERR_IO;
-
-    orn_kv_header_t hdr;
-    if (fread(&hdr, sizeof(hdr), 1, f) != 1) { fclose(f); return ORN_ERR_IO; }
-    if (memcmp(hdr.magic, "ORNKV\0\0\0", 8) != 0) { fclose(f); return ORN_ERR_BAD_MAGIC; }
-    if (hdr.version != 1)                        { fclose(f); return ORN_ERR_BAD_MAGIC; }
-    if (memcmp(hdr.model_hash_16, model_hash_16, 16) != 0) {
-        fclose(f); return ORN_ERR_HASH_MISMATCH;
-    }
-    if (hdr.n_ctx > (unsigned int)g_n_ctx) {
-        fclose(f); return ORN_ERR_NCTX_OVERFLOW;
-    }
-    if (hdr.n_ctx < (unsigned int)g_n_ctx) {
-        fprintf(stderr,
-            "[ORN] aviso: cache tem n_ctx=%u, atual=%u. Aplicando truncado.\n",
-            hdr.n_ctx, (unsigned)g_n_ctx);
-    }
-
-    unsigned char* payload = (unsigned char*)malloc((size_t)hdr.payload_size);
-    if (!payload) { fclose(f); return ORN_ERR_IO; }
-    if (fread(payload, 1, (size_t)hdr.payload_size, f) != (size_t)hdr.payload_size) {
-        fclose(f); free(payload); return ORN_ERR_IO;
-    }
-    fclose(f);
-
-    if (orn_crc32(payload, (size_t)hdr.payload_size) != hdr.crc32) {
-        free(payload); return ORN_ERR_CRC_MISMATCH;
-    }
-
-    size_t loaded = llama_state_set_data(g_ctx, payload, (size_t)hdr.payload_size);
-    free(payload);
-    if (loaded != (size_t)hdr.payload_size) return ORN_ERR_SIZE_MISMATCH;
-
-    memcpy(g_last_hash, model_hash_16, 16);
-    return 0;
-}
-
-ORN_API int orn_kv_info(int* out_ctx_size,
-                        unsigned long long* out_state_size,
-                        void* out_model_hash_16) {
-    if (!g_ctx) return ORN_ERR_NOT_INIT;
-    if (out_ctx_size)     *out_ctx_size = g_n_ctx;
-    if (out_state_size)   *out_state_size = (unsigned long long)llama_state_get_size(g_ctx);
-    if (out_model_hash_16) memcpy(out_model_hash_16, g_last_hash, 16);
     return 0;
 }
 
