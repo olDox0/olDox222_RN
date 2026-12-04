@@ -344,3 +344,26 @@ def test_explicit_inference_model_alias_overrides_invalid_environment_alias(
 
     assert resolved.model_path == selected_model
 
+def test_valid_environment_model_alias_precedes_active_catalog_alias(
+    monkeypatch, tmp_path: Path
+) -> None:
+    _clean_environment(monkeypatch)
+    env_model = tmp_path / "environment.gguf"
+    active_model = tmp_path / "active.gguf"
+    env_model.touch()
+    active_model.touch()
+    monkeypatch.setenv("ORN_MODEL_ALIAS", "environment-model")
+    monkeypatch.setattr(model_catalog, "get_active_alias", lambda: "active-model")
+    monkeypatch.setattr(
+        model_catalog,
+        "resolve_alias",
+        lambda alias: {
+            "environment-model": env_model,
+            "active-model": active_model,
+        }.get(alias),
+    )
+
+    resolved = resolve_bridge_config(InferenceConfig())
+
+    assert resolved.model_path == env_model
+
