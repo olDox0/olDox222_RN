@@ -3,6 +3,7 @@
 **Estado:** Implementada parcialmente; testes unitários validados no Windows; integração real Alpine/Linux pendente  
 **Data:** 2026-11-28  
 **Branch de referência:** `linux-alpine-sicdox-bridge`  
+**Branch da implementação registrada:** `feat/runtime-ownership-stage-1-alpine`  
 **Baseline inspecionada:** `0778dbf`  
 **Relacionados:** [ADR-001 — InferenceFacade como fronteira pública](https://github.com/olDox0/olDox222_RN/blob/main/docs/decisions/ADR-001-inference-facade.md), [ADR-002 — Ownership da sessão e ciclo de vida](https://github.com/olDox0/olDox222_RN/blob/main/docs/decisions/ADR-002-runtime-ownership.md)
 
