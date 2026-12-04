@@ -1,14 +1,25 @@
 # ORN Runtime Hardening — Blitz de desenvolvimento
 
-**Versão do plano:** 0.1 — rascunho para revisão  
+**Versão do plano:** 0.2 — histórico de execução alinhado ao roadmap consolidado  
 **Data:** 2026-11-28  
-**Fase:** implementação incremental / RH-01  
-**Estado:** RH-01 em execução; Etapas 1 a 5 validadas  
-**Desenho associado:** [Rascunho de arquitetura e contratos](orn_runtime_hardening_design_draft_2026-11-28.md)  
+**Fase:** refatoração incremental / ORN Runtime v1  
+**Estado:** Etapas 1–5 implementadas e validadas; RH-02 é o próximo gate ativo; ver roadmap consolidado  
+**Roadmap operacional atual:** [Roadmap consolidado da refatoração](orn_runtime_refactor_roadmap_2026-12-04.md)  
+**Desenho histórico:** [Rascunho de arquitetura e contratos](orn_runtime_hardening_design_draft_2026-11-28.md)  
 **Evidência técnica:** [EXP-012 — SiCDoxBridge no Alpine/QEMU](../research/alpine_orn_bridge_perf_2026-11-28.md)  
-**Experimento de backend:** [EXP-010 — CPU genérico vs. otimizado](../research/alpine_qwen_cpu_simd_benchmark_2026-11-27.md)
+**Experimento de backend:** [EXP-010 — CPU genérico vs. otimizado](../research/alpine_qwen_cpu_simd_benchmark_2026-11-27.md)  
+**Contrato de configuração:** [ADR-003 — InferenceConfig](../decisions/ADR-003-inference-config-contract.md)
 
 ---
+
+## Nota de atualização — 2026-12-04
+
+Este documento preserva o histórico dos gates e dos checkpoints de implementação. O plano operacional corrente foi consolidado em [orn_runtime_refactor_roadmap_2026-12-04.md](orn_runtime_refactor_roadmap_2026-12-04.md).
+
+- As Etapas 1–5 do núcleo de ownership foram implementadas e validadas no Windows / Python 3.12.4.
+- A configuração pública `InferenceConfig` da ADR-003 já possui implementação e testes unitários na branch atual; a validação real em Alpine/Linux continua pendente.
+- A última suíte conhecida contém 217 testes: 202 aprovados e 15 falhas preexistentes, sem regressões novas identificadas.
+- As 15 falhas devem ser triadas separadamente; não são tratadas automaticamente como defeitos confirmados.
 
 ## 1. Missão da fase
 
@@ -121,7 +132,7 @@ Tarefas:
 
 **Gate RH-00:** checkout rastreável e baseline reproduzível em ambiente limpo.
 
-### RH-01 — Arquitetura atual e contrato de inferência [P0] — fronteira e ownership decididos; migração pendente
+### RH-01 — Arquitetura atual e contrato de inferência [P0] — fronteira, ownership e fluxo principal validados; documentação final pendente
 
 **Objetivo:** transformar a decisão de usar `InferenceFacade` em um fluxo coerente entre CLI, Executive, servidor, web e integrações, sem duplicar recursos.
 
@@ -132,16 +143,16 @@ Tarefas:
 - [x] Mapear chamadas e ownership entre CLI, Executive, InferenceFacade, InferQueue, Bridge, Server e Web.
 - [x] Localizar os pontos relevantes que instanciam diretamente `SiCDoxBridge` e classificar usos públicos, internos e especializados.
 - [x] Definir quem possui sessão direct, Bridge, modelo, fila/lock, TTL e shutdown em [ADR-002](../decisions/ADR-002-runtime-ownership.md).
-- [ ] Definir como configuração chega à facade sem expor `BridgeConfig` como API pública.
+- [x] Definir o contrato público `InferenceConfig` e sua injeção via `InferenceFacade(direct_config=...)`, sem expor `BridgeConfig`, conforme ADR-003; a homologação de integração multiplataforma permanece em RH-02/RH-03.
 - [x] Fixar a preservação inicial de `SiCDoxBridge.ask() -> str`, `GoalResult` e `StreamEvent`.
 - [ ] Documentar erros, estado, fallback e semântica de streaming.
-- [x] Definir uma facade por escopo de aplicação, compartilhada por injeção quando vários consumidores precisarem da mesma sessão; a migração do código continua pendente.
+- [x] Definir uma facade por escopo de aplicação, compartilhada por injeção quando vários consumidores precisarem da mesma sessão; Executive, WebServer, TaskRunner e orn-server foram migrados/ajustados nos checkpoints das Etapas 2, 4 e 5.
 
-**Inventário observado:** `engine/web/server.py` cria uma facade por WebServer e a injeta nos handlers. O Executive cria Bridge + `InferQueue`; `_run_think()` chama `submit()` em modo síncrono, enquanto `audit` ainda chama Bridge diretamente. `diff_engine` e `tasks.factory` têm usos operacionais especializados; `benchmark_tuner` cria Bridges temporárias para candidatos. `diff_engine` e o benchmark fecham suas próprias instâncias; a factory ainda precisa de ownership/close explícito para o recurso que cria.
+**Inventário inicial (28-11-2026; histórico):** o parágrafo acima descrevia o estado anterior às Etapas 1–5. O estado atual e as exceções ainda existentes estão registrados nos checkpoints das Etapas 2–5 e no [roadmap consolidado](orn_runtime_refactor_roadmap_2026-12-04.md). Ferramentas especializadas como `diff_engine` e `benchmark_tuner` continuam sujeitas à auditoria própria; não devem ser migradas cegamente.
 
-**Entregáveis:** ADR-001 e ADR-002 aceitos para arquitetura; implementação e testes continuam pendentes.
+**Entregáveis:** ADR-001 e ADR-002 aceitos; ADR-003 aprovada e implementada parcialmente; caminho principal da facade e ownership das Etapas 1–5 implementados e validados. A estabilização integral da API e da documentação permanece em RH-07.
 
-**Gate RH-01:** fluxo principal e propriedade dos recursos documentados, sem segunda API pública ou duplicação de fila/lock.
+**Gate RH-01:** validado quanto à fronteira pública e ownership dos caminhos principais. Permanecem em aberto a documentação final de erros/estado/streaming e a auditoria de ferramentas especializadas; acompanhar em RH-02, RH-03 e RH-07.
 
 ### Registro inicial de implementação — 2026-11-29 (histórico, branch derivada de main)
 
@@ -521,7 +532,7 @@ Somente depois de RH-06:
 
 ## 10. Decisões abertas antes da implementação
 
-1. Como configuração persistente e opções explícitas chegam à facade sem expor `BridgeConfig` como contrato público?
+1. A persistência geral de opções via `orn config` deve existir além do modelo? Se sim, qual escopo e precedência? O contrato temporário de sessão `InferenceConfig` já está aprovado e parcialmente implementado pela ADR-003.
 2. Qual schema de status/diagnóstico será estabilizado para direct e server?
 3. Qual conjunto de plataformas entra efetivamente no Runtime v1?
 4. Qual é o pacote mínimo de dependências de CLI, inferência e servidor?
@@ -532,7 +543,7 @@ Decisões aceitas: [ADR-001 — InferenceFacade como fronteira pública](../deci
 
 ## 11. Ordem de execução
 
-A ordem proposta é RH-00 → RH-01 → RH-02/RH-03 → RH-04 → RH-05 → RH-06 → RH-07/RH-08. RH-09 fica bloqueado até RH-06.
+A sequência operacional revisada é RH-02 → RH-03 → RH-04 → RH-05 → RH-06 → RH-07/RH-08. RH-TRIAGE-01 pode ocorrer em paralelo; RH-09 permanece bloqueado até RH-06. Ver [roadmap consolidado](orn_runtime_refactor_roadmap_2026-12-04.md).
 
 Nenhum código deve ser refatorado antes de RH-00 e do ADR de RH-01. O desenho associado registra as hipóteses atuais, mas não substitui a decisão técnica baseada no inventário.
 
