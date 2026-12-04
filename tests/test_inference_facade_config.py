@@ -165,7 +165,7 @@ def test_direct_status_does_not_construct_or_load_bridge(
     assert status["model_loaded"] is False
     assert status["inference_config"]["n_ctx"] == 900
     assert status["inference_config"]["model_path"] == str(model)
-    assert status["config_sources"]["n_ctx"] == "direct_config"
+    assert status["config_sources"]["n_ctx"] == "direct_config.n_ctx"
     assert facade._bridge is None
 
 
