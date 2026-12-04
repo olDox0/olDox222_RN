@@ -73,10 +73,16 @@ def test_serve_waits_for_active_handler_before_returning(monkeypatch) -> None:
         with server_module._active_handlers_condition:
             assert not server_module._active_handlers
     finally:
+        server_module._shutdown_event.set()
         release.set()
-        server_module._shutdown_event.clear()
+        try:
+            wake = socket.create_connection(("127.0.0.1", port), timeout=1)
+            wake.close()
+        except OSError:
+            pass
         client.close()
         worker.join(3)
+        server_module._shutdown_event.clear()
 
 
 def test_inference_stream_holds_backend_lock_until_closed(monkeypatch) -> None:
@@ -88,19 +94,22 @@ def test_inference_stream_holds_backend_lock_until_closed(monkeypatch) -> None:
 
     monkeypatch.setattr(server_module, "_infer_stream_locked", fake_stream)
     stream = server_module._infer_stream("prompt", 32)
-    first = next(stream)
-    assert first["delta"] == "first"
-
-    def wait_for_backend() -> None:
-        waiter_started.set()
-        with server_module._inference_lock:
-            acquired.set()
-
-    waiter = threading.Thread(target=wait_for_backend)
-    waiter.start()
-    assert waiter_started.wait(1)
-    assert not acquired.wait(0.1)
-    stream.close()
+    waiter = threading.Thread(
+        target=lambda: (
+            waiter_started.set(),
+            server_module._inference_lock.acquire(),
+            acquired.set(),
+            server_module._inference_lock.release(),
+        )
+    )
+    try:
+        first = next(stream)
+        assert first["delta"] == "first"
+        waiter.start()
+        assert waiter_started.wait(1)
+        assert not acquired.wait(0.1)
+    finally:
+        stream.close()
     assert acquired.wait(2)
     waiter.join(1)
     assert not waiter.is_alive()
