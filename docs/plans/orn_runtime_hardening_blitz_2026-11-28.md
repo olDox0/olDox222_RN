@@ -3,7 +3,7 @@
 **Versão do plano:** 0.1 — rascunho para revisão  
 **Data:** 2026-11-28  
 **Fase:** implementação incremental / RH-01  
-**Estado:** RH-01 em execução; Etapas 1, 2 e 3 validadas na linha Alpine; próxima etapa: ownership de WebServer e TaskRunner  
+**Estado:** RH-01 em execução; Etapas 1, 2 e 3 validadas; Etapa 4 (WebServer e TaskRunner) implementada, validação pendente  
 **Desenho associado:** [Rascunho de arquitetura e contratos](orn_runtime_hardening_design_draft_2026-11-28.md)  
 **Evidência técnica:** [EXP-012 — SiCDoxBridge no Alpine/QEMU](../research/alpine_orn_bridge_perf_2026-11-28.md)  
 **Experimento de backend:** [EXP-010 — CPU genérico vs. otimizado](../research/alpine_qwen_cpu_simd_benchmark_2026-11-27.md)
@@ -252,7 +252,41 @@ Implementado em `engine/core/executive.py`:
 
 **Conclusão do gate da Etapa 3:** validada. A interface estrutural mínima `InferenceClient` está aplicada a `CodeHook` e `CodeAssembler`, preservando o argumento público `bridge=` e sem regressões novas na suíte completa.
 
-**Próximo gate:** iniciar a auditoria de ownership do `WebServer` e do `TaskRunner`: identificar criação/injeção de facades, handlers e recursos próprios, comportamento de shutdown e testes existentes. Não alterar ainda a drenagem do `orn-server` nem remover `InferQueue` antes da auditoria final de imports e compatibilidade.
+**Próximo gate:** auditoria e implementação de ownership do `WebServer` e do `TaskRunner`, registradas no checkpoint da Etapa 4 abaixo. A drenagem do `orn-server` e a remoção de `InferQueue` continuam fora deste estágio.
+
+
+### Checkpoint de implementação — Etapa 4: WebServer e TaskRunner — 2026-12-04
+
+**Branch:** `feat/runtime-ownership-stage-1-alpine`  
+**Estado:** implementação publicada; validação focada e regressão completa pendentes no Windows / Python 3.12.4.
+
+**Auditoria e implementação — WebServer:**
+
+- `engine/web/server.py`: o construtor agora aceita `facade: InferenceFacade | None`. Facade criada internamente é própria; facade injetada é emprestada.
+- `ORNHandler` continua recebendo a mesma facade e o mesmo `StreamCache` por meio de `functools.partial`, compartilhados pelos handlers.
+- `stop()` é idempotente. Quando chamado por outra thread durante `serve_forever()`, chama `shutdown()`; em seguida `server_close()` espera os handlers, porque `daemon_threads=False` e `block_on_close=True`. Só depois limpa o cache e encerra a facade própria.
+- O timer de abertura do navegador é guardado e cancelado no encerramento.
+- `start()` captura SIGTERM em POSIX e SIGBREAK no Windows para executar o caminho de limpeza. `engine/web/cli.py` envia CTRL_BREAK_EVENT no Windows e deixa o próprio servidor remover o PID file após encerrar.
+
+**Auditoria e implementação — TaskRunner:**
+
+- `TaskRunner` agora recebe `InferenceClient`; `owns_inference=False` é o padrão, mantendo o cliente injetado como recurso emprestado.
+- `close()` e `shutdown()` são idempotentes e encerram somente o cliente marcado como próprio. Um lock serializa `run()` e `close()`, fazendo o fechamento aguardar a execução ativa e impedir novas execuções depois do fechamento.
+- `clear_context()` continua uma capacidade opcional, consultada estruturalmente; não foi acrescentada ao Protocol mínimo.
+- `build_default_runner()` cria `InferenceFacade(prefer="auto")` quando não recebe cliente e transfere explicitamente a propriedade ao runner. Se a construção falhar depois da criação da facade, a factory tenta encerrá-la.
+- `engine/tasks/cli.py`: `task run` e `task resume` fecham o runner em `finally`. O parâmetro histórico `bridge=` e o atributo `runner.bridge` foram preservados.
+
+**Testes adicionados:**
+
+- `tests/test_runtime_ownership_stage4.py`: sete verificações para facade emprestada/própria no WebServer, ordem de drenagem dos handlers, compartilhamento de facade/cache, flags do servidor HTTP, espera de run ativo pelo TaskRunner e ownership da factory.
+
+**Validação pendente:**
+
+- `python -m pytest tests/test_runtime_ownership_stage4.py tests/test_server_web_entrypoints.py -q`
+- `python -m engine.tasks.factory --test`
+- `python -m pytest tests/ -q`
+
+Após os testes, comparar as falhas da suíte completa com o baseline da Etapa 3: **190/205 aprovados e as mesmas 15 falhas preexistentes**. Não declarar a Etapa 4 validada antes dessa comparação. `orn-server` e `InferQueue` permanecem fora do escopo desta etapa.
 
 
 ### Registro de isolamento da pesquisa Numpyless — 2026-12-04
