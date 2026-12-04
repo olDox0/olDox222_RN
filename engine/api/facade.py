@@ -11,8 +11,6 @@ Nenhuma dependência de HTTP, Click, ou UI.
 """
 from __future__ import annotations
 
-import os
-import sys
 import logging
 import threading
 from pathlib import Path
