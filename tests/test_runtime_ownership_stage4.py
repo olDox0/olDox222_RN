@@ -122,6 +122,7 @@ def test_task_runner_closes_only_owned_inference_after_active_run(tmp_path) -> N
     )
     run_started = threading.Event()
     release_run = threading.Event()
+    close_started = threading.Event()
     close_finished = threading.Event()
 
     def fake_run(_task_id: str) -> str:
@@ -134,10 +135,14 @@ def test_task_runner_closes_only_owned_inference_after_active_run(tmp_path) -> N
     run_thread.start()
     assert run_started.wait(2)
 
-    close_thread = threading.Thread(
-        target=lambda: (runner.close(), close_finished.set())
-    )
+    def close_runner() -> None:
+        close_started.set()
+        runner.close()
+        close_finished.set()
+
+    close_thread = threading.Thread(target=close_runner)
     close_thread.start()
+    assert close_started.wait(2)
     assert not close_finished.wait(0.05)
     assert facade.shutdown_calls == 0
 
