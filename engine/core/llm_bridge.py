@@ -133,6 +133,7 @@ class BridgeConfig:
     # Override interno para respeitar a precedência da API pública sem
     # alterar os valores ambientais globais do processo.
     _memory_profile_override: InitVar[str | None] = None
+    _skip_model_resolution: InitVar[bool] = False
     @staticmethod
     def _normalize_optional_text(value: str | None) -> str | None:
         if value is None:
@@ -205,7 +206,11 @@ class BridgeConfig:
         if cleaned in {"0", "false", "no"}:
             return False
         return None
-    def __post_init__(self, _memory_profile_override: str | None) -> None:
+    def __post_init__(
+        self,
+        _memory_profile_override: str | None,
+        _skip_model_resolution: bool,
+    ) -> None:
         # Aceita Path ou str e expande ~ antes de resolver aliases/ambiente.
         self.model_path = Path(self.model_path).expanduser()
         # Normaliza valores opcionais recebidos no construtor.
@@ -367,18 +372,19 @@ class BridgeConfig:
         # active_alias > caminho default. Um ORN_MODEL_PATH inexistente é
         # preservado para que _load() mostre o erro real, sem trocar de modelo.
         _default_hardcoded = Path("models/smolm_sys/smollm2-135m-instruct-q2_k.gguf")
-        if self.model_path == _default_hardcoded:
+        if not _skip_model_resolution and self.model_path == _default_hardcoded:
             env_model_path = os.environ.get("ORN_MODEL_PATH", "").strip()
             if env_model_path:
                 self.model_path = Path(env_model_path).expanduser()
             else:
                 try:
                     from engine.tools.model_catalog import resolve_active_model
+                except ImportError:
+                    pass  # OSL-15: mantém o default hardcoded se o catálogo não puder ser importado
+                else:
                     _resolved = resolve_active_model()
                     if _resolved is not None:
                         self.model_path = Path(_resolved).expanduser()
-                except Exception:
-                    pass  # OSL-15: mantém o default hardcoded
 
 # ---------------------------------------------------------------------------
 # KV-cache — sliding window (Relatório §2.2)
