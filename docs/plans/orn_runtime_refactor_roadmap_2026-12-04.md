@@ -1,10 +1,10 @@
 # ORN — Roadmap consolidado da refatoração do Runtime
 
-**Versão:** 1.3 — RH-02 em execução  
+**Versão:** 1.4 — RH-02 em execução  
 **Data:** 2026-12-04  
 **Branch de referência:** `feat/runtime-ownership-stage-1-alpine`  
-**Último HEAD validado no Windows:** RH-02A em `d3f238c4f42dd53bbb3c490f67e238ab5a39148f`; RH-02B publicado e aguardando testes locais  
-**Estado atual:** RH-02A validado no Windows; correção estrita de aliases RH-02B publicada com testes, aguardando execução local; integração Alpine/Linux pendente  
+**Último HEAD de código validado no Windows:** `a48adbeb0f36bbfb3dff1562172f0c0258762b0a` (RH-02B + correção do teste de shutdown)  
+**Estado atual:** RH-02B validado no Windows; suíte completa retornou ao baseline de 15 falhas; integração Alpine/Linux pendente  
 **Plano de execução histórico:** [ORN Runtime Hardening Blitz](orn_runtime_hardening_blitz_2026-11-28.md)  
 **Decisões:** [ADR-001](../decisions/ADR-001-inference-facade.md), [ADR-002](../decisions/ADR-002-runtime-ownership.md), [ADR-003](../decisions/ADR-003-inference-config-contract.md)
 
@@ -133,7 +133,7 @@ Web ---> ORNHandler ----------+         /         \
 - Foram adicionados testes em `tests/test_inference_facade_config.py` para precedência e procedência por ambiente/perfil, modelo ativo de catálogo, metadados e overrides explícitos.
 - A mudança de código e os testes foram executados no ambiente local Windows/Python 3.12.4. Os 66 testes direcionados passaram; a suíte completa terminou com 206/221 aprovados e as mesmas 15 falhas preexistentes do baseline. RH-02A está validado no Windows, sem regressões novas identificadas. Isso não substitui a integração real em Alpine/Linux.
 
-**RH-02B — seleção estrita de alias (publicado; validação local pendente):**
+**RH-02B — seleção estrita de alias (validado no Windows / Python 3.12.4):**
 
 - `ORN_MODEL_PATH` continua tendo precedência sobre `ORN_MODEL_ALIAS` e é preservado mesmo quando o caminho ainda não existe.
 - Um `ORN_MODEL_ALIAS` definido, mas não catalogado, sem arquivo ou apontando para diretório, agora gera erro identificável; não cai no `active_alias` nem no caminho default.
@@ -143,7 +143,7 @@ Web ---> ORNHandler ----------+         /         \
 - `InferenceFacade.status()` informa alias, origem, caminho conhecido e estado (`unresolved-alias`, `missing` ou `not-a-file`) sem carregar o modelo.
 - Overrides válidos de `InferenceConfig.model_path` ou `model_alias` continuam acima das variáveis ambientais, inclusive quando `ORN_MODEL_ALIAS` é inválido.
 
-Foram acrescentados 11 testes em `test_inference_config.py` e `test_inference_facade_config.py`. Execução local ainda pendente; não considerar a etapa validada antes dos comandos abaixo.
+Foram acrescentados 11 testes em `test_inference_config.py` e `test_inference_facade_config.py`. A validação local concluiu com 77/77 testes direcionados aprovados. A suíte completa terminou com 217 aprovados e 15 falhas, exatamente a mesma lista de falhas do baseline histórico; não foram identificadas regressões novas atribuíveis ao RH-02B.
 
 **Inventário observado de configuração:**
 - Modelo: `ORN_MODEL_PATH`, `ORN_MODEL_ALIAS`, alias ativo em `model_catalog`, caminho default da Bridge.
@@ -159,13 +159,13 @@ Foram acrescentados 11 testes em `test_inference_config.py` e `test_inference_fa
 **Pendências restantes:**
 - executar os testes de configuração e a integração real no Alpine/QEMU;
 - decidir/documentar a semântica de caminhos relativos. O comportamento atual do catálogo usa caminhos relativos ao diretório de trabalho do processo; o status agora explicita essa base, mas não a altera;
-- validar RH-02B no Windows: alias ambiental inválido e alias ativo obsoleto devem falhar sem fallback silencioso; status deve expor alias e origem; `InferenceConfig` explícito deve prevalecer;
+- executar validação de integração real em Alpine/QEMU para alias ambiental inválido, alias ativo obsoleto e precedência de `InferenceConfig`;
 - fechar o contrato de metadados locais e de verificação: status só informa hash armazenado; `model_catalog.verify_entry()` é que calcula e compara o arquivo;
 - resolver a discrepância de distribuição: o código comenta que `data/model_catalog.json` é versionado, mas `.gitignore` exclui `data/` e não há catálogo presente na branch. Decidir se o catálogo deve continuar por instalação ou se haverá somente um template versionado sem caminhos locais;
 - separar claramente seleção persistente de modelo (`orn models use`) de overrides temporários (`InferenceConfig`);
 - decidir, em trabalho separado, se `orn config` ganhará persistência para opções além do modelo.
 
-**Última validação Windows concluída — RH-02A (Python 3.12.4):**
+**Validação Windows — RH-02A (Python 3.12.4; histórico):**
 ```cmd
 python -m pytest tests/test_inference_config.py tests/test_inference_facade_config.py tests/test_kv_cache_options.py tests/test_native_backend_selection.py -q
 # 66 passed — RH-02A
@@ -173,7 +173,7 @@ python -m pytest tests/test_inference_config.py tests/test_inference_facade_conf
 python -m pytest tests/ -q
 # 221 collected, 206 passed, 15 failed — RH-02A
 ```
-As 15 falhas eram idênticas ao baseline anterior. RH-02B acrescentou 11 testes nos mesmos módulos e ainda aguarda execução local. **Validação RH-02B e Alpine/QEMU pendentes.**
+As 15 falhas eram idênticas ao baseline anterior. RH-02B acrescentou 11 testes e foi validado separadamente abaixo. **Validação Alpine/QEMU pendente.**
 
 **Comandos para validar RH-02B no Windows:**
 
@@ -183,6 +183,24 @@ python -m pytest tests/test_inference_config.py tests/test_inference_facade_conf
 python -m pytest tests/ -q
 ```
 A execução RH-02B deve coletar 11 testes a mais que RH-02A. Registrar o resultado real e comparar os IDs de falha antes de atualizar o baseline.
+
+**Validação Windows — RH-02B (Python 3.12.4):**
+
+```cmd
+python -m pytest tests/test_inference_config.py tests/test_inference_facade_config.py tests/test_kv_cache_options.py tests/test_native_backend_selection.py -q
+# 77 passed
+
+python -m pytest tests/test_server_shutdown.py::test_serve_waits_for_active_handler_before_returning -q
+# 4 execuções individuais mostradas: todas 1 passed
+
+python -m pytest tests/test_server_shutdown.py -q
+# 5 passed
+
+python -m pytest tests/ -q
+# 232 collected, 217 passed, 15 failed
+```
+
+A suíte completa voltou ao baseline histórico de 15 falhas: DoxoBoard (1), tutorial/think (3), CodeAssembler (4), índice local (1), probe CLI (3) e web stream cache (3). O teste adicional de shutdown não falhou após a tolerância a erros de socket no wake-up. Não houve novas falhas em relação ao baseline de 15.
 
 **Não fazer nesta etapa:** criar `orn_config.json`, duplicar o catálogo ou transmitir configuração local pelo protocolo TCP.
 
