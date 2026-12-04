@@ -1,10 +1,10 @@
 # ORN — Roadmap consolidado da refatoração do Runtime
 
-**Versão:** 1.2 — RH-02 em execução  
+**Versão:** 1.3 — RH-02 em execução  
 **Data:** 2026-12-04  
 **Branch de referência:** `feat/runtime-ownership-stage-1-alpine`  
-**Último HEAD testado no Windows para RH-02A:** `d3f238c4f42dd53bbb3c490f67e238ab5a39148f`  
-**Estado atual:** RH-02A validado no Windows; integração Alpine/Linux e pendências restantes de RH-02 continuam abertas  
+**Último HEAD validado no Windows:** RH-02A em `d3f238c4f42dd53bbb3c490f67e238ab5a39148f`; RH-02B publicado e aguardando testes locais  
+**Estado atual:** RH-02A validado no Windows; correção estrita de aliases RH-02B publicada com testes, aguardando execução local; integração Alpine/Linux pendente  
 **Plano de execução histórico:** [ORN Runtime Hardening Blitz](orn_runtime_hardening_blitz_2026-11-28.md)  
 **Decisões:** [ADR-001](../decisions/ADR-001-inference-facade.md), [ADR-002](../decisions/ADR-002-runtime-ownership.md), [ADR-003](../decisions/ADR-003-inference-config-contract.md)
 
@@ -133,6 +133,18 @@ Web ---> ORNHandler ----------+         /         \
 - Foram adicionados testes em `tests/test_inference_facade_config.py` para precedência e procedência por ambiente/perfil, modelo ativo de catálogo, metadados e overrides explícitos.
 - A mudança de código e os testes foram executados no ambiente local Windows/Python 3.12.4. Os 66 testes direcionados passaram; a suíte completa terminou com 206/221 aprovados e as mesmas 15 falhas preexistentes do baseline. RH-02A está validado no Windows, sem regressões novas identificadas. Isso não substitui a integração real em Alpine/Linux.
 
+**RH-02B — seleção estrita de alias (publicado; validação local pendente):**
+
+- `ORN_MODEL_PATH` continua tendo precedência sobre `ORN_MODEL_ALIAS` e é preservado mesmo quando o caminho ainda não existe.
+- Um `ORN_MODEL_ALIAS` definido, mas não catalogado, sem arquivo ou apontando para diretório, agora gera erro identificável; não cai no `active_alias` nem no caminho default.
+- Um `active_alias` configurado no catálogo, mas inválido, também gera erro em vez de ser ignorado.
+- `resolve_alias()` mantém seu comportamento genérico; a validação de arquivo é específica da seleção de modelo.
+- `BridgeConfig` não engole mais erros de seleção do catálogo. O adaptador público valida a seleção antes de construir a Bridge e evita uma segunda resolução implícita.
+- `InferenceFacade.status()` informa alias, origem, caminho conhecido e estado (`unresolved-alias`, `missing` ou `not-a-file`) sem carregar o modelo.
+- Overrides válidos de `InferenceConfig.model_path` ou `model_alias` continuam acima das variáveis ambientais, inclusive quando `ORN_MODEL_ALIAS` é inválido.
+
+Foram acrescentados 11 testes em `test_inference_config.py` e `test_inference_facade_config.py`. Execução local ainda pendente; não considerar a etapa validada antes dos comandos abaixo.
+
 **Inventário observado de configuração:**
 - Modelo: `ORN_MODEL_PATH`, `ORN_MODEL_ALIAS`, alias ativo em `model_catalog`, caminho default da Bridge.
 - Perfil/limite: `ORN_MEMORY_PROFILE`, `ORN_ACTIVE_WINDOW`.
@@ -147,21 +159,30 @@ Web ---> ORNHandler ----------+         /         \
 **Pendências restantes:**
 - executar os testes de configuração e a integração real no Alpine/QEMU;
 - decidir/documentar a semântica de caminhos relativos. O comportamento atual do catálogo usa caminhos relativos ao diretório de trabalho do processo; o status agora explicita essa base, mas não a altera;
-- tratar explicitamente alias ambiental/ativo inexistente, para que status/diagnóstico não oculte uma tentativa inválida ao cair no modelo default;
+- validar RH-02B no Windows: alias ambiental inválido e alias ativo obsoleto devem falhar sem fallback silencioso; status deve expor alias e origem; `InferenceConfig` explícito deve prevalecer;
 - fechar o contrato de metadados locais e de verificação: status só informa hash armazenado; `model_catalog.verify_entry()` é que calcula e compara o arquivo;
 - resolver a discrepância de distribuição: o código comenta que `data/model_catalog.json` é versionado, mas `.gitignore` exclui `data/` e não há catálogo presente na branch. Decidir se o catálogo deve continuar por instalação ou se haverá somente um template versionado sem caminhos locais;
 - separar claramente seleção persistente de modelo (`orn models use`) de overrides temporários (`InferenceConfig`);
 - decidir, em trabalho separado, se `orn config` ganhará persistência para opções além do modelo.
 
-**Validação Windows concluída (Python 3.12.4):**
+**Última validação Windows concluída — RH-02A (Python 3.12.4):**
 ```cmd
 python -m pytest tests/test_inference_config.py tests/test_inference_facade_config.py tests/test_kv_cache_options.py tests/test_native_backend_selection.py -q
-# 66 passed
+# 66 passed — RH-02A
 
 python -m pytest tests/ -q
-# 221 collected, 206 passed, 15 failed
+# 221 collected, 206 passed, 15 failed — RH-02A
 ```
-As 15 falhas foram comparadas ao baseline anterior e não houve alteração na lista de testes que falham. **Validação Alpine/QEMU pendente.**
+As 15 falhas eram idênticas ao baseline anterior. RH-02B acrescentou 11 testes nos mesmos módulos e ainda aguarda execução local. **Validação RH-02B e Alpine/QEMU pendentes.**
+
+**Comandos para validar RH-02B no Windows:**
+
+```cmd
+git pull --ff-only
+python -m pytest tests/test_inference_config.py tests/test_inference_facade_config.py tests/test_kv_cache_options.py tests/test_native_backend_selection.py -q
+python -m pytest tests/ -q
+```
+A execução RH-02B deve coletar 11 testes a mais que RH-02A. Registrar o resultado real e comparar os IDs de falha antes de atualizar o baseline.
 
 **Não fazer nesta etapa:** criar `orn_config.json`, duplicar o catálogo ou transmitir configuração local pelo protocolo TCP.
 
