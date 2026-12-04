@@ -1,6 +1,6 @@
 # RH-ADR-03 — Contrato público de configuração da inferência
 
-**Estado:** Implementada parcialmente; base de configuração validada no Windows; RH-02A (procedência/metadados) publicado e aguardando validação local; integração Alpine/Linux pendente  
+**Estado:** Implementada parcialmente; RH-02A (procedência/metadados) validado no Windows; integração Alpine/Linux e pendências restantes de RH-02 pendentes  
 **Data:** 2026-11-28  
 **Branch de referência:** `linux-alpine-sicdox-bridge`  
 **Branch da implementação registrada:** `feat/runtime-ownership-stage-1-alpine`  
@@ -291,7 +291,7 @@ Implementação presente na branch:
 - `InferenceFacade.status()`: distingue a propriedade da configuração local e remota e expõe configuração/origem disponível sem carregar o modelo.
 - `tests/test_inference_config.py`, `tests/test_inference_facade_config.py`, `tests/test_native_backend_selection.py` e `tests/test_kv_cache_options.py` cobrem configuração, precedência, fallback, compatibilidade ambiental e seleção do caminho de biblioteca.
 
-**Validação registrada no Windows / Python 3.12.4 (2026-12-04):** os testes acima passaram na suíte completa mais recente (217 coletados, 202 aprovados, 15 falhas preexistentes).
+**Validação registrada no Windows / Python 3.12.4 (2026-12-04):** os testes direcionados de configuração passaram (66/66). A suíte completa coletou 221 testes, com 206 aprovados e 15 falhas. As 15 falhas são exatamente as mesmas do baseline anterior (217 coletados, 202 aprovados, 15 falhas); os quatro testes adicionais passaram, sem regressão nova identificada.
 
 **Limites que permanecem:**
 
@@ -313,7 +313,7 @@ Na branch `feat/runtime-ownership-stage-1-alpine` foi acrescentado:
 - metadados de catálogo e SHA-256 previamente armazenado no cache local, sempre sinalizado como não verificado;
 - testes para seleção por alias ativo, perfil de memória, variáveis ambientais e prioridade de overrides explícitos.
 
-A implementação não calcula hash, não carrega o modelo e não altera o protocolo remoto. Os novos testes foram publicados, mas ainda aguardam execução no Windows local. Portanto, este checkpoint não está validado.
+A implementação não calcula hash, não carrega o modelo e não altera o protocolo remoto. No Windows/Python 3.12.4, os testes direcionados passaram (66/66) e a suíte completa terminou com 206/221 aprovados; as 15 falhas são idênticas ao baseline anterior, sem regressões novas identificadas. Portanto, RH-02A está validado no Windows, mas ainda não homologado em Alpine/Linux.
 
 Permanecem para RH-02: definir o tratamento de alias ambiental inválido, permitir que status apresente configurações/modelos explicitamente inválidos sem mascarar a causa, documentar a resolução de caminhos relativos ao diretório de trabalho e decidir se o catálogo é local por instalação ou se haverá um template versionado. A pasta `data/` está excluída pelo `.gitignore`, embora o comentário de `model_catalog.py` descreva `data/model_catalog.json` como versionado; não se deve alterar essa política sem decisão explícita.
 
