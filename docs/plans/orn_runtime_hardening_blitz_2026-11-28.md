@@ -220,6 +220,19 @@ Implementado em `engine/core/executive.py`:
 
 Não remover o módulo `InferQueue`, não migrar WebServer/TaskRunner e não formalizar as interfaces de code hook/assembler antes da análise da suíte completa.
 
+
+### Registro de isolamento da pesquisa Numpyless — 2026-12-04
+
+A pesquisa de backend Numpyless foi isolada da implementação Runtime Ownership:
+
+- Branch de pesquisa: `research/numpyless-llama-backend`, preservando os commits `ae08e95` e `849bec7`.
+- Branch Runtime: `feat/runtime-ownership-stage-1-alpine`, com commit de reversão `4d6d56f` que restaura o conteúdo da árvore ao estado de `4562e54` (Etapa 2 após os testes direcionados), sem apagar o histórico.
+- O resultado de suíte executado enquanto os commits de pesquisa estavam presentes foi 187/203 aprovados e 16 falhas. Não deve ser usado como validação da Etapa 2.
+- A falha adicional em `test_bridge_memo_put_first_insert_does_not_emit_forensic` foi rastreada à pesquisa: `_memo_order_discard()` passou a imprimir o `ValueError` capturado em vez de ignorá-lo. Essa mudança está preservada apenas na branch de pesquisa.
+- A validação completa da Etapa 2 deve ser repetida após atualizar o checkout da branch Runtime para o commit de reversão.
+
+A pesquisa mantém seus experimentos, benchmarks, wrapper C, bridge nativa, testes e documentos na branch própria. Não incorporá-los ao fluxo Runtime Ownership até revisão independente.
+
 ### RH-02 — Configuração, modelo e capacidades da máquina [P0]
 
 **Objetivo:** tornar configuração e seleção de modelo explícitas e inspecionáveis.
