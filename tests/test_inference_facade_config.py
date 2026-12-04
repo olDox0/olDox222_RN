@@ -301,3 +301,44 @@ def test_direct_config_origins_override_environment_and_profile(
     assert sources["default_max_tokens"] == "direct_config.default_max_tokens"
     assert sources["min_p"] == "environment:ORN_MIN_P"
 
+def test_direct_status_reports_invalid_explicit_model_without_raising(
+    monkeypatch, tmp_path: Path
+) -> None:
+    missing = tmp_path / "missing-model.gguf"
+    facade = InferenceFacade(
+        prefer="direct",
+        direct_config=InferenceConfig(model_path=missing, n_ctx=1024),
+    )
+
+    status = facade.status()
+
+    assert status["configuration_owner"] == "client"
+    assert status["configuration_valid"] is False
+    assert "model_path" in status["configuration_error"]
+    assert status["model_metadata"]["file_status"] == "missing"
+    assert status["model_metadata"]["path"] == str(missing)
+    assert status["config_sources"]["model_path"] == "direct_config.model_path"
+    assert status["requested_inference_config"]["n_ctx"] == 1024
+    assert facade._bridge is None
+
+
+def test_direct_status_reports_unresolved_explicit_model_alias(
+    monkeypatch,
+) -> None:
+    monkeypatch.setattr(model_catalog, "resolve_alias", lambda _alias: None)
+    facade = InferenceFacade(
+        prefer="direct",
+        direct_config=InferenceConfig(model_alias="missing-alias"),
+    )
+
+    status = facade.status()
+
+    assert status["configuration_valid"] is False
+    assert status["model_metadata"]["file_status"] == "unresolved-alias"
+    assert status["model_metadata"]["alias"] == "missing-alias"
+    assert "model_alias" in status["configuration_error"]
+    assert status["config_sources"]["model_alias"] == (
+        "direct_config.model_alias"
+    )
+    assert facade._bridge is None
+
