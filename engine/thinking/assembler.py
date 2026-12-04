@@ -27,10 +27,9 @@ import re
 import subprocess
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
-if TYPE_CHECKING:
-    from engine.core.llm_bridge import SiCDoxBridge
+from engine.api.protocols import InferenceClient
 
 
 # ---------------------------------------------------------------------------
@@ -83,7 +82,7 @@ class CodeAssembler:
     """Gera e refina código via loop diagnose→feedback.
 
     Args:
-        bridge:     SiCDoxBridge já instanciada (injeção de dependência).
+        bridge:     cliente compatível com InferenceClient (injeção de dependência).
         validator:  SiCDoxValidator (usado para validar output bruto do LLM).
         max_retries: Tentativas máximas de correção (1 = gera + 1 fix).
         run_isolated: Se True, executa o candidato com `python -I` (sandbox real).
@@ -91,7 +90,7 @@ class CodeAssembler:
 
     def __init__(
         self,
-        bridge: "SiCDoxBridge",
+        bridge: InferenceClient,
         validator: Any,
         max_retries: int = 2,
         run_isolated: bool = True,
