@@ -3,7 +3,7 @@
 **Versão do plano:** 0.1 — rascunho para revisão  
 **Data:** 2026-11-28  
 **Fase:** implementação incremental / RH-01  
-**Estado:** RH-01 em execução; Etapas 1 e 2 validadas na linha Alpine; Etapa 3 (Protocol estrutural) implementada, validação focada pendente  
+**Estado:** RH-01 em execução; Etapas 1, 2 e 3 validadas na linha Alpine; próxima etapa: ownership de WebServer e TaskRunner  
 **Desenho associado:** [Rascunho de arquitetura e contratos](orn_runtime_hardening_design_draft_2026-11-28.md)  
 **Evidência técnica:** [EXP-012 — SiCDoxBridge no Alpine/QEMU](../research/alpine_orn_bridge_perf_2026-11-28.md)  
 **Experimento de backend:** [EXP-010 — CPU genérico vs. otimizado](../research/alpine_qwen_cpu_simd_benchmark_2026-11-27.md)
@@ -230,7 +230,7 @@ Implementado em `engine/core/executive.py`:
 ### Checkpoint de implementação — Etapa 3: Protocol estrutural — 2026-12-04
 
 **Branch:** `feat/runtime-ownership-stage-1-alpine`  
-**Estado:** implementação publicada; validação direcionada pendente no ambiente Windows/Python 3.12.4.
+**Estado:** implementação publicada e validada no ambiente Windows / Python 3.12.4 em 2026-12-04.
 
 **Inventário e decisão de contrato:**
 
@@ -242,16 +242,17 @@ Implementado em `engine/core/executive.py`:
 - As anotações de `apply_code_hook` e `CodeAssembler` foram migradas de `SiCDoxBridge` para `InferenceClient`. Os parâmetros públicos continuam chamados `bridge` para preservar chamadas existentes por palavra-chave.
 - `InferQueue`, `WebServer`, `TaskRunner` e a drenagem de `orn-server` não foram alterados nesta etapa.
 
-**Testes adicionados:**
+**Validação (Windows / Python 3.12.4, 2026-12-04):**
 
-- `tests/test_inference_client_protocol.py` verifica a aceitação estrutural de um cliente que implementa somente `ask()` e confirma as anotações dos dois consumidores.
-- Os testes ainda precisam ser executados localmente. Nenhum resultado de CI foi apresentado para estes commits; portanto, esta etapa não está marcada como validada.
+- Testes direcionados: `python -m pytest tests/test_inference_client_protocol.py tests/test_assembler_task_parts.py tests/test_executive_inference_facade.py -q` — **13 aprovados, 0 falhas**.
+- Suíte completa: `python -m pytest tests/ -q` — **205 coletados, 190 aprovados, 15 falhas**.
+- As 15 falhas são as mesmas do baseline anterior à Etapa 3: DoxoBoard (1), CLI/tutorial e defaults do think (3), CodeAssembler (4), índice local (1), probe CLI (3) e cache de streaming web (3).
+- As duas novas verificações em `tests/test_inference_client_protocol.py` passaram. O total de testes aprovados cresceu de 188 para 190, acompanhando o acréscimo de dois testes; nenhuma falha nova foi observada.
+- Resultado de CI não consultado; esta validação foi executada localmente no Windows/Python 3.12.4.
 
-**Comando inicial recomendado:**
+**Conclusão do gate da Etapa 3:** validada. A interface estrutural mínima `InferenceClient` está aplicada a `CodeHook` e `CodeAssembler`, preservando o argumento público `bridge=` e sem regressões novas na suíte completa.
 
-- `python -m pytest tests/test_inference_client_protocol.py tests/test_assembler_task_parts.py tests/test_executive_inference_facade.py -q`
-
-**Próximo gate:** executar os testes focados, comparar a suíte completa com o baseline de 188/203 (as mesmas 15 falhas preexistentes) e, se não houver falha nova, marcar a Etapa 3 como validada. Depois disso, iniciar a auditoria de ownership de `WebServer` e `TaskRunner`, sem remover `InferQueue` antes da auditoria final de imports.
+**Próximo gate:** iniciar a auditoria de ownership do `WebServer` e do `TaskRunner`: identificar criação/injeção de facades, handlers e recursos próprios, comportamento de shutdown e testes existentes. Não alterar ainda a drenagem do `orn-server` nem remover `InferQueue` antes da auditoria final de imports e compatibilidade.
 
 
 ### Registro de isolamento da pesquisa Numpyless — 2026-12-04
