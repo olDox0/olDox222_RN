@@ -239,9 +239,8 @@ def test_direct_status_reports_config_origins_and_catalog_model_metadata(
     assert sources["model_alias"] == "catalog:active_alias"
     assert sources["memory_profile"] == "environment:ORN_MEMORY_PROFILE"
     assert sources["active_window"] == "environment:ORN_ACTIVE_WINDOW"
-    assert sources["n_batch"] == (
-        "memory_profile:low via environment:ORN_MEMORY_PROFILE"
-    )
+    # n_batch já é 64 no default; low-memory não altera esse valor.
+    assert sources["n_batch"] == "bridge-default"
     assert sources["ttl_seconds"] == (
         "memory_profile:low via environment:ORN_MEMORY_PROFILE"
     )
