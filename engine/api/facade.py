@@ -234,6 +234,7 @@ class InferenceFacade:
     def _direct_status(self) -> dict:
         from dataclasses import fields
         from engine.api._config_resolver import (
+            ModelSelectionError,
             describe_model,
             resolve_bridge_config_with_sources,
         )
@@ -256,38 +257,24 @@ class InferenceFacade:
             resolved, sources, model_alias = resolve_bridge_config_with_sources(
                 configured
             )
-        except ValueError as exc:
-            # A validação estrita continua valendo para ask()/criação da Bridge,
-            # mas status deve conseguir explicar um caminho/alias explícito inválido.
-            if configured is None or (
-                configured.model_path is None
-                and configured.model_alias is None
-            ):
-                raise
-
-            model_path = (
-                Path(configured.model_path).expanduser()
-                if configured.model_path is not None
-                else None
-            )
-            file_status = "unresolved-alias"
+        except ModelSelectionError as exc:
+            # O status explica a seleção inválida sem construir/carregar a Bridge.
+            model_path = exc.path
+            model_alias = exc.alias
+            file_status = exc.file_status
             size_bytes = None
+
             if model_path is not None:
                 try:
                     stat = model_path.stat()
                     if model_path.is_file():
-                        file_status = "present"
-                        size_bytes = stat.st_size
+                        file_status = "missing" if exc.file_status == "missing" else "present"
+                        size_bytes = stat.st_size if file_status == "present" else None
                     else:
                         file_status = "not-a-file"
                 except OSError:
                     file_status = "missing"
 
-            source = (
-                "direct_config.model_path"
-                if model_path is not None
-                else "direct_config.model_alias"
-            )
             return {
                 "configuration_owner": "client",
                 "configuration_valid": False,
@@ -295,17 +282,17 @@ class InferenceFacade:
                 "model_loaded": False,
                 "inference_config": {
                     "model_path": str(model_path) if model_path is not None else None,
-                    "model_alias": configured.model_alias,
+                    "model_alias": model_alias,
                 },
                 "requested_inference_config": requested,
                 "config_sources": {
-                    "model_path": source,
+                    "model_path": exc.source,
                     "model_alias": (
-                        source if configured.model_alias is not None else "not-selected"
+                        exc.source if model_alias is not None else "not-selected"
                     ),
                 },
                 "model_metadata": {
-                    "alias": configured.model_alias,
+                    "alias": model_alias,
                     "path": str(model_path) if model_path is not None else None,
                     "path_is_absolute": (
                         model_path.is_absolute() if model_path is not None else None
