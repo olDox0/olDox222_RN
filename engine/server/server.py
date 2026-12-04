@@ -1019,9 +1019,11 @@ class ServerCLI:
                 stop_signal = getattr(_signal, "CTRL_BREAK_EVENT", _signal.SIGTERM)
             os.kill(pid, stop_signal)
             print(f"[STOP] Solicitação de parada enviada para PID {pid}.")
-        except (ProcessLookupError, PermissionError) as e:
+        except ProcessLookupError as e:
             PID_FILE.unlink(missing_ok=True)
-            print(f"[STOP] Processo {pid} nao encontrado ou sem permissao: {e}")
+            print(f"[STOP] Processo {pid} nao encontrado; PID file removido: {e}")
+        except PermissionError as e:
+            print(f"[STOP] Sem permissao para solicitar parada de PID {pid}: {e}")
         except Exception as e:
             print(f"[STOP] Falha ao solicitar parada de PID {pid}: {e}")
 
