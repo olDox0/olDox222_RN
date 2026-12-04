@@ -1,12 +1,12 @@
 # ORN Runtime Hardening — rascunho de arquitetura e contratos
 
-**Versão:** 0.1 — para discussão, não aprovada para implementação  
+**Versão:** 0.1 — desenho inicial histórico  
 **Data:** 2026-11-28  
-**Fase:** pós-prova de conceito / pré-implementação  
+**Fase:** referência conceitual; decisões e implementação evoluíram  
 **Blitz:** [ORN Runtime Hardening](orn_runtime_hardening_blitz_2026-11-28.md)
 **Decisões arquiteturais registradas:** [ADR-001 — InferenceFacade como fronteira pública](../decisions/ADR-001-inference-facade.md) e [ADR-002 — Ownership da sessão e ciclo de vida](../decisions/ADR-002-runtime-ownership.md)  
 
-> Este documento continua sendo um rascunho de arquitetura e não constitui especificação final de implementação. O ownership foi decidido em ADR-002; configuração pública, compatibilidade detalhada e migração ainda dependem de RH-02/RH-03 e dos testes.
+> **Nota de status (2026-12-04):** este arquivo registra o desenho inicial e o inventário de 2026-11-28. Não é a fonte operacional atual. As decisões normativas estão nas ADR-001/002/003 e a sequência vigente está em [Roadmap consolidado da refatoração](orn_runtime_refactor_roadmap_2026-12-04.md). Os checkpoints do plano Runtime Hardening registram o que já foi implementado e validado.
 
 ---
 
