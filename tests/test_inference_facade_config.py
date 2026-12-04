@@ -8,6 +8,7 @@ import pytest
 
 from engine.api.config import InferenceConfig
 from engine.api.facade import InferenceFacade
+from engine.tools import model_catalog
 import engine.core.llm_bridge as llm_bridge
 
 
@@ -191,3 +192,113 @@ def test_server_status_reports_server_ownership_without_local_config(
     assert status["facade_mode"] == "server"
     assert status["configuration_owner"] == "server"
     assert "inference_config" not in status
+
+
+def test_direct_status_reports_config_origins_and_catalog_model_metadata(
+    monkeypatch, tmp_path: Path
+) -> None:
+    model = tmp_path / "catalog-model.gguf"
+    model.write_bytes(b"test-model")
+    monkeypatch.delenv("ORN_MODEL_PATH", raising=False)
+    monkeypatch.delenv("ORN_MODEL_ALIAS", raising=False)
+    monkeypatch.setenv("ORN_MEMORY_PROFILE", "low")
+    monkeypatch.setenv("ORN_ACTIVE_WINDOW", "160")
+    monkeypatch.setenv("ORN_MIN_P", "0.03")
+
+    monkeypatch.setattr(model_catalog, "get_active_alias", lambda: "chosen")
+    monkeypatch.setattr(
+        model_catalog,
+        "resolve_alias",
+        lambda alias: model if alias == "chosen" else None,
+    )
+    monkeypatch.setattr(
+        model_catalog,
+        "get_entry",
+        lambda alias: {"base": "Qwen2.5-Coder", "quant": "Q4_K_M"}
+        if alias == "chosen" else None,
+    )
+    monkeypatch.setattr(
+        model_catalog,
+        "load_local_cache",
+        lambda: {"models": {"chosen": {"sha256": "abc123"}}},
+    )
+
+    facade = InferenceFacade(prefer="direct")
+    status = facade.status()
+
+    assert status["inference_config"]["model_path"] == str(model)
+    assert status["inference_config"]["model_alias"] == "chosen"
+    assert status["inference_config"]["memory_profile"] == "low"
+    assert status["inference_config"]["active_window"] == 160
+    assert status["inference_config"]["n_batch"] == 64
+    assert status["inference_config"]["ttl_seconds"] == 120
+    assert status["inference_config"]["min_p"] == 0.03
+
+    sources = status["config_sources"]
+    assert sources["model_path"] == "catalog:active_alias"
+    assert sources["model_alias"] == "catalog:active_alias"
+    assert sources["memory_profile"] == "environment:ORN_MEMORY_PROFILE"
+    assert sources["active_window"] == "environment:ORN_ACTIVE_WINDOW"
+    assert sources["n_batch"] == (
+        "memory_profile:low via environment:ORN_MEMORY_PROFILE"
+    )
+    assert sources["ttl_seconds"] == (
+        "memory_profile:low via environment:ORN_MEMORY_PROFILE"
+    )
+    assert sources["min_p"] == "environment:ORN_MIN_P"
+    assert sources["n_ctx"] == "bridge-default"
+    assert sources["default_max_tokens"] == "facade-default"
+
+    metadata = status["model_metadata"]
+    assert metadata["file_status"] == "present"
+    assert metadata["size_bytes"] == len(b"test-model")
+    assert metadata["catalog"] == {
+        "base": "Qwen2.5-Coder",
+        "quant": "Q4_K_M",
+    }
+    assert metadata["checksum"] == {
+        "sha256": "abc123",
+        "state": "recorded-not-verified",
+    }
+    # Status must not compute the checksum or instantiate a backend.
+    assert facade._bridge is None
+
+
+def test_direct_config_origins_override_environment_and_profile(
+    monkeypatch, tmp_path: Path
+) -> None:
+    model = tmp_path / "explicit-model.gguf"
+    model.touch()
+    monkeypatch.setenv("ORN_MODEL_PATH", str(tmp_path / "environment-model.gguf"))
+    monkeypatch.setenv("ORN_MEMORY_PROFILE", "low")
+    monkeypatch.setenv("ORN_ACTIVE_WINDOW", "160")
+    monkeypatch.setenv("ORN_MIN_P", "0.02")
+
+    facade = InferenceFacade(
+        prefer="direct",
+        direct_config=InferenceConfig(
+            model_path=model,
+            memory_profile="default",
+            n_ctx=1024,
+            active_window=800,
+            default_max_tokens=91,
+        ),
+    )
+    status = facade.status()
+
+    effective = status["inference_config"]
+    sources = status["config_sources"]
+    assert effective["model_path"] == str(model)
+    assert effective["memory_profile"] == "default"
+    assert effective["n_ctx"] == 1024
+    assert effective["active_window"] == 800
+    assert effective["default_max_tokens"] == 91
+    assert effective["min_p"] == 0.02
+
+    assert sources["model_path"] == "direct_config.model_path"
+    assert sources["memory_profile"] == "direct_config.memory_profile"
+    assert sources["n_ctx"] == "direct_config.n_ctx"
+    assert sources["active_window"] == "direct_config.active_window"
+    assert sources["default_max_tokens"] == "direct_config.default_max_tokens"
+    assert sources["min_p"] == "environment:ORN_MIN_P"
+
