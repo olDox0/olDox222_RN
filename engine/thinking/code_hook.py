@@ -11,10 +11,9 @@ from __future__ import annotations
 
 import re
 import sys
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
-if TYPE_CHECKING:
-    from engine.core.llm_bridge import SiCDoxBridge
+from engine.api.protocols import InferenceClient
 
 import re as _re_ansi
 #_ANSI_RE = _re_ansi.compile(r"\x1b\[[0-9;]*[A-Za-z]")
@@ -176,7 +175,7 @@ def _run_c_fix_loop(
     task: str,
     broken_code: str,
     issues: list[str],
-    bridge: "SiCDoxBridge",
+    bridge: "InferenceClient",
     max_retries: int,
     original_output: str,
 ) -> str:
@@ -315,7 +314,7 @@ def _run_assembler_fix(
     task: str,
     broken_code: str,
     issues: list[str],
-    bridge: "SiCDoxBridge",
+    bridge: "InferenceClient",
     validator: Any,
     max_retries: int,
     run_isolated: bool,
@@ -356,7 +355,7 @@ def _run_assembler_fix(
 def apply_code_hook(
     output: str,
     task: str,
-    bridge: "SiCDoxBridge",
+    bridge: "InferenceClient",
     validator: Any,
     max_retries: int = 1,
     run_isolated: bool = True,
