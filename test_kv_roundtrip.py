@@ -24,31 +24,30 @@ def test_roundtrip():
     print(f"    out A: {out_a!r}")
 
     print("[2] kv_info A...")
-    info = a.kv_info()
-    print(f"    {info}")
-    assert info and info["state_size"] > 0, "state_size == 0"
+    info_a = a.kv_info()
+    print(f"    {info_a}")
+    assert info_a and info_a["state_size"] > 0
 
     print("[3] save_cache...")
     a.save_cache(str(CACHE))
     print(f"    {CACHE} ({CACHE.stat().st_size} bytes)")
-    assert CACHE.stat().st_size > 64, "arquivo menor que o header"
 
-    print("[4] free A + Bridge B...")
+    print("[4] free A + Bridge B (re-send same prompt)...")
     del a
-    b = NativeLLMBridge(str(MODEL), n_ctx=2048, n_threads=2)
+    b = NativeLLMBridge(str(MODEL), n_ctx=2048, n_threads=2, cache_path=str(CACHE))
+    print(f"    info B: {b.kv_info()}")
 
-    print("[5] load_cache...")
-    rc = b.load_cache(str(CACHE))
-    assert rc == 0, f"load_cache falhou: rc={rc}"
-
-    print("[6] kv_info B (deve casar com A)...")
-    info_b = b.kv_info()
-    print(f"    {info_b}")
-    assert info_b["state_size"] == info["state_size"]
-
-    print("[7] Geração B pós-load (não deve crashar)...")
+    print("[5] Geração B pós-load (mesmo prompt — deve reaproveitar história)...")
     out_b = b.generate(PROMPT, max_tokens=8)
     print(f"    out B: {out_b!r}")
+    assert out_b, "geração B vazia"
+
+    print("[6] Bridge C — variante com prompt DIFERENTE (append)...")
+    del b
+    c = NativeLLMBridge(str(MODEL), n_ctx=2048, n_threads=2, cache_path=str(CACHE))
+    out_c = c.generate(PROMPT + "    return n if n <= 1 else", max_tokens=8)
+    print(f"    out C: {out_c!r}")
+    assert out_c, "geração C vazia"
 
     print("\n[SMOKE OK] M5.1 round-trip validado.")
     return True

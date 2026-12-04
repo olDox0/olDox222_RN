@@ -146,14 +146,26 @@ class NativeLLMBridge:
         return rc
 
     def kv_info(self) -> dict | None:
+        # ABI explícita (fix n_ctx=0 — argtypes ausentes)
+        self.lib.orn_kv_info.argtypes = [
+            ctypes.POINTER(ctypes.c_int),
+            ctypes.POINTER(ctypes.c_ulonglong),
+            ctypes.c_void_p,
+        ]
+        self.lib.orn_kv_info.restype = ctypes.c_int
         n_ctx  = ctypes.c_int(0)
         size   = ctypes.c_ulonglong(0)
         h_buf  = ctypes.create_string_buffer(16)
-        rc = self.lib.orn_kv_info(ctypes.byref(n_ctx), ctypes.byref(size), h_buf)
+        rc = self.lib.orn_kv_info(ctypes.byref(n_ctx),
+                                  ctypes.byref(size),
+                                  ctypes.cast(h_buf, ctypes.c_void_p))
         if rc != 0:
             return None
-        return {"n_ctx": n_ctx.value, "state_size": size.value,
-                "model_hash_16": h_buf.raw.hex()}
+        return {
+            "n_ctx": n_ctx.value,
+            "state_size": size.value,
+            "model_hash_16": bytes(h_buf.raw).hex(),
+        }
     
     def generate(self, prompt: str, max_tokens: int = 128) -> str:
         """
