@@ -222,3 +222,27 @@ def test_disconnected_stream_closes_generator_and_releases_backend_lock(monkeypa
     assert conn.closed is True
     assert server_module._inference_lock.acquire(timeout=1)
     server_module._inference_lock.release()
+
+
+def test_server_cli_stop_uses_ctrl_break_and_preserves_pid_file(
+    monkeypatch, tmp_path
+) -> None:
+    calls: list[tuple[int, int]] = []
+
+    class _FakeOS:
+        name = "nt"
+
+        @staticmethod
+        def kill(pid: int, sig: int) -> None:
+            calls.append((pid, sig))
+
+    pid_file = tmp_path / "server.pid"
+    pid_file.write_text("4321", encoding="utf-8")
+    monkeypatch.setattr(server_module, "PID_FILE", pid_file)
+    monkeypatch.setattr(server_module, "os", _FakeOS())
+    monkeypatch.setattr(server_module.signal, "CTRL_BREAK_EVENT", 9876, raising=False)
+
+    server_module.ServerCLI()._stop()
+
+    assert calls == [(4321, 9876)]
+    assert pid_file.exists()
