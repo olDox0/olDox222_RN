@@ -3,7 +3,7 @@
 **Versão do plano:** 0.1 — rascunho para revisão  
 **Data:** 2026-11-28  
 **Fase:** implementação incremental / RH-01  
-**Estado:** RH-01 em execução; Etapas 1 a 4 validadas na linha Alpine; próxima etapa: drenagem do orn-server e auditoria final de InferQueue  
+**Estado:** RH-01 em execução; Etapas 1 a 4 validadas; Etapa 5 (drenagem orn-server) implementada, validação pendente  
 **Desenho associado:** [Rascunho de arquitetura e contratos](orn_runtime_hardening_design_draft_2026-11-28.md)  
 **Evidência técnica:** [EXP-012 — SiCDoxBridge no Alpine/QEMU](../research/alpine_orn_bridge_perf_2026-11-28.md)  
 **Experimento de backend:** [EXP-010 — CPU genérico vs. otimizado](../research/alpine_qwen_cpu_simd_benchmark_2026-11-27.md)
@@ -293,17 +293,45 @@ Implementado em `engine/core/executive.py`:
 **Próxima etapa:** auditar o ciclo de vida do processo `orn-server` e concluir o inventário de imports/usos de `InferQueue`. Preservar a classe até demonstrar que não há consumidores nem contratos de compatibilidade pendentes.
 
 
-### Próximo checkpoint — Etapa 5: orn-server e InferQueue — 2026-12-04
+### Checkpoint de implementação — Etapa 5: orn-server e InferQueue — 2026-12-04
 
-**Estado:** auditoria iniciada; implementação pendente.
+**Estado:** auditoria concluída nos caminhos de runtime e drenagem implementada; testes focados pendentes no Windows / Python 3.12.4.
 
-Escopo:
-- inventariar o ciclo de vida de `orn-server`: backend global, lock, criação de sockets/threads, sinalização de parada e encerramento;
-- verificar se a parada aguarda todas as requisições ativas antes de fechar o backend;
-- inventariar todos os imports, instanciações e usos de `InferQueue` na branch Runtime;
-- preservar a classe e seu módulo até concluir essa auditoria;
-- implementar e testar primeiro a drenagem do servidor, sem misturar com remoção de compatibilidade;
-- só propor a remoção ou descontinuação de `InferQueue` após evidência de ausência de consumidores ativos e decisão explícita de compatibilidade.
+**Achados em `engine/server/server.py`:**
+
+- `_serve()` criava uma thread daemon para cada conexão e não guardava referência aos handlers ativos. Após receber sinal de parada, o loop deixava de aceitar novas conexões, mas `_start()` podia chamar `_shutdown()` enquanto os handlers ainda usavam o backend.
+- `_infer()` serializava o backend Python, mas a chamada nativa não usava o mesmo lock. `_infer_stream()` não mantinha lock compartilhado com inferência síncrona; requisições simultâneas podiam acessar o mesmo backend concorrencialmente.
+- A tokenização interna e os endpoints tokenize/detokenize também acessam o objeto de modelo.
+- No Windows, `ServerCLI._stop()` usava `taskkill /F`, impedindo a execução de um shutdown limpo.
+
+**Implementação publicada:**
+
+- `engine/server/server.py`: adicionado `_active_handlers` protegido por `Condition`; cada worker é não-daemon, registra-se antes de iniciar e remove-se em `finally`.
+- `_serve()` fecha o listener quando o sinal é recebido e aguarda o conjunto de handlers ativos ficar vazio antes de retornar.
+- `_shutdown()` tornou-se idempotente, define o evento de parada e aguarda `_inference_lock` antes de liberar backend nativo/Python e recursos de sandbox.
+- `_inference_lock` agora protege inferência Python, inferência nativa, streaming durante toda a iteração, tokenização e detokenização.
+- O handler do stream fecha explicitamente o iterador em `finally`, inclusive quando o cliente desconecta, para liberar o lock.
+- `ServerCLI._stop()` usa `SIGTERM` em POSIX e `CTRL_BREAK_EVENT` no Windows; o PID file é removido pelo próprio processo depois da drenagem.
+- A inicialização agora coloca carga do modelo e abertura do listener sob `try/finally`, para que uma falha de startup também percorra `_shutdown()`.
+
+**Auditoria de `InferQueue`:**
+
+- `engine/core/executive.py` na branch atual não contém import, atributo ou chamada de `InferQueue`/`_infer_queue`.
+- `tests/test_executive_inference_facade.py` verifica explicitamente que o Executive não possui `_infer_queue`.
+- `engine/runtime/infer_queue.py` permanece como único módulo de implementação encontrado nos caminhos de runtime inspecionados; não foi removido nem alterado.
+- As referências restantes em ADRs e documentos de arquitetura descrevem o estado histórico anterior à migração do Executive. A busca do código-base padrão também mostra a referência antiga no Executive de `main`; ela não corresponde à versão atual da branch de feature.
+- A classe será preservada até a decisão explícita de compatibilidade/API e uma varredura final de todos os consumidores da branch.
+
+**Testes adicionados:**
+
+- `tests/test_server_shutdown.py`: drenagem de handlers ativos; worker não-daemon; lock mantido durante streaming; shutdown espera inferência nativa ativa e é idempotente; stream interrompido libera o lock.
+
+**Validação pendente:**
+
+- `python -m pytest tests/test_server_shutdown.py tests/test_server_telemetry.py tests/test_server_web_entrypoints.py -q`
+- `python -m pytest tests/ -q`
+
+A comparação da suíte completa deve usar o baseline da Etapa 4: **212 coletados, 197 aprovados e as mesmas 15 falhas preexistentes**. A Etapa 5 não deve ser marcada como validada antes dessa comparação. `InferQueue` continua preservada.
 
 ### Registro de isolamento da pesquisa Numpyless — 2026-12-04
 
