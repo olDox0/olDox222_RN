@@ -364,6 +364,7 @@ def _infer(
 
     return output, elapsed
 
+
 def _infer_stream(prompt: str, max_tokens: int):
     """Mantém o lock durante toda a iteração e o cancelamento do stream."""
     with _inference_lock:
