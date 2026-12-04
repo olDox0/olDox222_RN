@@ -1,6 +1,6 @@
 # RH-ADR-03 — Contrato público de configuração da inferência
 
-**Estado:** Aprovada para implementação  
+**Estado:** Implementada parcialmente; testes unitários validados no Windows; integração real Alpine/Linux pendente  
 **Data:** 2026-11-28  
 **Branch de referência:** `linux-alpine-sicdox-bridge`  
 **Baseline inspecionada:** `0778dbf`  
@@ -278,4 +278,27 @@ Os arquivos de teste indicados são destinos propostos. Se a auditoria da árvor
 
 ---
 
-**Contrato aprovado para implementação. A API será considerada implementada somente após os commits de código acompanhados dos testes previstos nesta ADR.**
+## 7. Registro de implementação — 2026-12-04
+
+**Branch:** `feat/runtime-ownership-stage-1-alpine`
+
+Implementação presente na branch:
+
+- `engine/api/config.py`: `InferenceConfig` imutável, com validação de tipos, limites e combinações.
+- `engine/api/_config_resolver.py`: adaptação de configuração pública para `BridgeConfig`, preservando o caminho legado quando não há overrides.
+- `engine/api/facade.py`: parâmetro `direct_config`, aplicação apenas na sessão direta/fallback e rejeição quando `prefer="server"`.
+- `InferenceFacade.status()`: distingue a propriedade da configuração local e remota e expõe configuração/origem disponível sem carregar o modelo.
+- `tests/test_inference_config.py`, `tests/test_inference_facade_config.py`, `tests/test_native_backend_selection.py` e `tests/test_kv_cache_options.py` cobrem configuração, precedência, fallback, compatibilidade ambiental e seleção do caminho de biblioteca.
+
+**Validação registrada no Windows / Python 3.12.4 (2026-12-04):** os testes acima passaram na suíte completa mais recente (217 coletados, 202 aprovados, 15 falhas preexistentes).
+
+**Limites que permanecem:**
+
+- executar a validação de integração real em Alpine/Linux;
+- concluir a rastreabilidade da origem de todos os valores relevantes no status;
+- decidir separadamente a eventual persistência de opções gerais por `orn config`;
+- não transmitir configuração de sessão direta para o processo remoto pelo protocolo TCP atual.
+
+A ADR-003 está implementada no caminho direto com cobertura unitária; não está homologada como contrato multiplataforma final até o gate de integração.
+
+
