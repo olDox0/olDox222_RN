@@ -157,9 +157,8 @@ Foram acrescentados 11 testes em `test_inference_config.py` e `test_inference_fa
 - Seleção de backend `ORN_NATIVE_BACKEND` fica para RH-03, não deve ser confundida com configuração de modelo.
 
 **Pendências restantes:**
-- executar os testes de configuração e a integração real no Alpine/QEMU;
+- executar os testes de configuração e a integração real no Alpine/QEMU, cobrindo alias ambiental inválido, alias ativo obsoleto e precedência de `InferenceConfig`;
 - decidir/documentar a semântica de caminhos relativos. O comportamento atual do catálogo usa caminhos relativos ao diretório de trabalho do processo; o status agora explicita essa base, mas não a altera;
-- executar validação de integração real em Alpine/QEMU para alias ambiental inválido, alias ativo obsoleto e precedência de `InferenceConfig`;
 - fechar o contrato de metadados locais e de verificação: status só informa hash armazenado; `model_catalog.verify_entry()` é que calcula e compara o arquivo;
 - resolver a discrepância de distribuição: o código comenta que `data/model_catalog.json` é versionado, mas `.gitignore` exclui `data/` e não há catálogo presente na branch. Decidir se o catálogo deve continuar por instalação ou se haverá somente um template versionado sem caminhos locais;
 - separar claramente seleção persistente de modelo (`orn models use`) de overrides temporários (`InferenceConfig`);
@@ -174,15 +173,6 @@ python -m pytest tests/ -q
 # 221 collected, 206 passed, 15 failed — RH-02A
 ```
 As 15 falhas eram idênticas ao baseline anterior. RH-02B acrescentou 11 testes e foi validado separadamente abaixo. **Validação Alpine/QEMU pendente.**
-
-**Comandos para validar RH-02B no Windows:**
-
-```cmd
-git pull --ff-only
-python -m pytest tests/test_inference_config.py tests/test_inference_facade_config.py tests/test_kv_cache_options.py tests/test_native_backend_selection.py -q
-python -m pytest tests/ -q
-```
-A execução RH-02B deve coletar 11 testes a mais que RH-02A. Registrar o resultado real e comparar os IDs de falha antes de atualizar o baseline.
 
 **Validação Windows — RH-02B (Python 3.12.4):**
 
