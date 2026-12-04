@@ -773,7 +773,10 @@ def _shutdown() -> None:
                     except Exception:
                         pass
 
-                _flush_telemetry_snapshot()
+                try:
+                    _flush_telemetry_snapshot()
+                except Exception:
+                    pass
                 PID_FILE.unlink(missing_ok=True)
                 print("[SRV] Modelo liberado.", flush=True)
         finally:
@@ -970,31 +973,31 @@ class ServerCLI:
         except Exception:
             pass
 
-        self._apply_start_env(
-            cache_type_k,
-            cache_type_v,
-            active_window,
-            rope_freq_base,
-            rope_freq_scale,
-            flash_attn,
-            min_p,
-            pin_threads,
-            cont_batching,
-            no_mmap,
-            no_alloc,
-            cpu_mask,
-            cpuset,
-        )
-        _load_model()
-
-        # Grava PID para que _stop() consiga matar o processo
         try:
-            PID_FILE.write_text(str(os.getpid()))
-        except Exception as e:
-            print(f"[WARN] Nao foi possivel gravar server.pid: {e}", flush=True)
+            self._apply_start_env(
+                cache_type_k,
+                cache_type_v,
+                active_window,
+                rope_freq_base,
+                rope_freq_scale,
+                flash_attn,
+                min_p,
+                pin_threads,
+                cont_batching,
+                no_mmap,
+                no_alloc,
+                cpu_mask,
+                cpuset,
+            )
+            _load_model()
 
-        try:
-            _serve(HOST, PORT)          # ← passa os argumentos
+            # O servidor mantém o PID file até concluir o drain e o shutdown.
+            try:
+                PID_FILE.write_text(str(os.getpid()))
+            except Exception as e:
+                print(f"[WARN] Nao foi possivel gravar server.pid: {e}", flush=True)
+
+            _serve(HOST, PORT)
         except KeyboardInterrupt:
             print("\n[SRV] Interrompido pelo usuario (Ctrl+C).", flush=True)
         finally:
