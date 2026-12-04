@@ -299,10 +299,11 @@ def _infer(
     if _system_tokens is not None and not system_hint:
         try:
             user_str = f"<|im_start|>user\n{prompt}<|im_end|>\n<|im_start|>assistant\n"
-            try:
-                user_tokens = _llm.tokenize(user_str.encode("utf-8"), special=True)
-            except TypeError:
-                user_tokens = _llm.tokenize(user_str.encode("utf-8"))
+            with _inference_lock:
+                try:
+                    user_tokens = _llm.tokenize(user_str.encode("utf-8"), special=True)
+                except TypeError:
+                    user_tokens = _llm.tokenize(user_str.encode("utf-8"))
             prompt_input = _system_tokens + user_tokens
         except Exception:
             pass
@@ -638,18 +639,24 @@ def _handle(conn: socket.socket) -> None:
                 pieces: list[str] = []
                 last_elapsed = 0.0
                 conn.sendall(_json_line({"event": "start", "error": None}))
-                for event in _infer_stream(prompt, max_tokens):
-                    if event.get("done"):
-                        last_elapsed = float(event.get("elapsed_s", 0.0))
-                        final_text = str(event.get("delta", ""))
-                        if final_text and not pieces:
-                            pieces.append(final_text)
-                        continue
-                    delta = str(event.get("delta", ""))
-                    if not delta:
-                        continue
-                    pieces.append(delta)
-                    conn.sendall(_json_line({"event": "chunk", "delta": delta, "error": None}))
+                stream_iter = iter(_infer_stream(prompt, max_tokens))
+                try:
+                    for event in stream_iter:
+                        if event.get("done"):
+                            last_elapsed = float(event.get("elapsed_s", 0.0))
+                            final_text = str(event.get("delta", ""))
+                            if final_text and not pieces:
+                                pieces.append(final_text)
+                            continue
+                        delta = str(event.get("delta", ""))
+                        if not delta:
+                            continue
+                        pieces.append(delta)
+                        conn.sendall(_json_line({"event": "chunk", "delta": delta, "error": None}))
+                finally:
+                    close_stream = getattr(stream_iter, "close", None)
+                    if callable(close_stream):
+                        close_stream()
 
                 output = "".join(pieces)
                 elapsed = last_elapsed
