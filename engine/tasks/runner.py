@@ -353,10 +353,11 @@ class TaskRunner:
     # inferência / validação
     # ------------------------------------------------------------------
     def _ask(self, task: Task, system: str, user: str) -> str:
-        # Limpa o histórico de diálogo prévio do bridge para evitar acúmulo de contexto
-        if hasattr(self.bridge, "clear_context"):
+        # clear_context é uma capacidade opcional, não parte do Protocol mínimo.
+        clear_context = getattr(self.bridge, "clear_context", None)
+        if callable(clear_context):
             try:
-                self.bridge.clear_context()
+                clear_context()
             except Exception:
                 pass
 
