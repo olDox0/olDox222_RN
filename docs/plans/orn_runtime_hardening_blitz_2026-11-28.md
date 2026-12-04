@@ -3,7 +3,7 @@
 **Versão do plano:** 0.1 — rascunho para revisão  
 **Data:** 2026-11-28  
 **Fase:** implementação incremental / RH-01  
-**Estado:** RH-01 em execução; Etapas 1, 2 e 3 validadas; Etapa 4 (WebServer e TaskRunner) implementada, validação pendente  
+**Estado:** RH-01 em execução; Etapas 1 a 4 validadas na linha Alpine; próxima etapa: drenagem do orn-server e auditoria final de InferQueue  
 **Desenho associado:** [Rascunho de arquitetura e contratos](orn_runtime_hardening_design_draft_2026-11-28.md)  
 **Evidência técnica:** [EXP-012 — SiCDoxBridge no Alpine/QEMU](../research/alpine_orn_bridge_perf_2026-11-28.md)  
 **Experimento de backend:** [EXP-010 — CPU genérico vs. otimizado](../research/alpine_qwen_cpu_simd_benchmark_2026-11-27.md)
@@ -258,7 +258,7 @@ Implementado em `engine/core/executive.py`:
 ### Checkpoint de implementação — Etapa 4: WebServer e TaskRunner — 2026-12-04
 
 **Branch:** `feat/runtime-ownership-stage-1-alpine`  
-**Estado:** implementação publicada; validação focada e regressão completa pendentes no Windows / Python 3.12.4.
+**Estado:** implementação publicada e validada no Windows / Python 3.12.4 em 2026-12-04.
 
 **Auditoria e implementação — WebServer:**
 
@@ -280,14 +280,30 @@ Implementado em `engine/core/executive.py`:
 
 - `tests/test_runtime_ownership_stage4.py`: sete verificações para facade emprestada/própria no WebServer, ordem de drenagem dos handlers, compartilhamento de facade/cache, flags do servidor HTTP, espera de run ativo pelo TaskRunner e ownership da factory.
 
-**Validação pendente:**
+**Validação (Windows / Python 3.12.4, 2026-12-04):**
 
-- `python -m pytest tests/test_runtime_ownership_stage4.py tests/test_server_web_entrypoints.py -q`
-- `python -m engine.tasks.factory --test`
-- `python -m pytest tests/ -q`
+- Testes direcionados: `python -m pytest tests/test_runtime_ownership_stage4.py tests/test_server_web_entrypoints.py -q` — **12 aprovados, 0 falhas**.
+- Testes embutidos da factory: `python -m engine.tasks.factory --test` — **8 testes aprovados**.
+- Suíte completa: `python -m pytest tests/ -q` — **212 coletados, 197 aprovados, 15 falhas**.
+- As 15 falhas são idênticas às 15 falhas do baseline da Etapa 3 (205 coletados, 190 aprovados): DoxoBoard (1), CLI/tutorial e defaults do think (3), CodeAssembler (4), índice local (1), probe CLI (3) e cache de streaming web (3).
+- Nenhuma falha nova foi observada após a implementação de ownership do WebServer e TaskRunner.
 
-Após os testes, comparar as falhas da suíte completa com o baseline da Etapa 3: **190/205 aprovados e as mesmas 15 falhas preexistentes**. Não declarar a Etapa 4 validada antes dessa comparação. `orn-server` e `InferQueue` permanecem fora do escopo desta etapa.
+**Conclusão do gate da Etapa 4:** validada. A ownership da facade injetada/própria, a drenagem dos handlers HTTP e o fechamento de inferência do TaskRunner foram testados no Windows/Python 3.12.4.
 
+**Próxima etapa:** auditar o ciclo de vida do processo `orn-server` e concluir o inventário de imports/usos de `InferQueue`. Preservar a classe até demonstrar que não há consumidores nem contratos de compatibilidade pendentes.
+
+
+### Próximo checkpoint — Etapa 5: orn-server e InferQueue — 2026-12-04
+
+**Estado:** auditoria iniciada; implementação pendente.
+
+Escopo:
+- inventariar o ciclo de vida de `orn-server`: backend global, lock, criação de sockets/threads, sinalização de parada e encerramento;
+- verificar se a parada aguarda todas as requisições ativas antes de fechar o backend;
+- inventariar todos os imports, instanciações e usos de `InferQueue` na branch Runtime;
+- preservar a classe e seu módulo até concluir essa auditoria;
+- implementar e testar primeiro a drenagem do servidor, sem misturar com remoção de compatibilidade;
+- só propor a remoção ou descontinuação de `InferQueue` após evidência de ausência de consumidores ativos e decisão explícita de compatibilidade.
 
 ### Registro de isolamento da pesquisa Numpyless — 2026-12-04
 
