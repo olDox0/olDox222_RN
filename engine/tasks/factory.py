@@ -6,7 +6,10 @@ Uso no CLI (passo 6):
     from engine.tasks.factory import build_default_runner
     from engine.tasks.store   import TaskStore
     runner = build_default_runner(TaskStore())
-    runner.run(task_id)
+    try:
+        runner.run(task_id)
+    finally:
+        runner.close()
 
 O cliente de inferência e o validator são criados somente quando não forem
 injetados. O runner assume a propriedade apenas do cliente criado pela factory.
@@ -14,6 +17,8 @@ injetados. O runner assume a propriedade apenas do cliente criado pela factory.
 from __future__ import annotations
 
 from typing import Any, Callable
+
+from engine.api.protocols import InferenceClient
 
 from engine.tasks.hooks        import make_code_hook
 from engine.tasks.runner       import TaskRunner
@@ -24,7 +29,7 @@ from engine.tasks.store        import TaskStore
 def build_default_runner(
     store: TaskStore,
     *,
-    bridge:        Any = None,
+    bridge:        InferenceClient | None = None,
     validator:     Any = None,
     emit:          Callable[[dict], None] | None = None,
     sandbox_step:  Callable | None = None,
@@ -40,27 +45,32 @@ def build_default_runner(
         bridge = InferenceFacade(prefer="auto")
         owns_inference = True
 
-    if validator is None:
-        from engine.core.logic_filter import SiCDoxValidator
-        validator = SiCDoxValidator()
+    try:
+        if validator is None:
+            from engine.core.logic_filter import SiCDoxValidator
+            validator = SiCDoxValidator()
 
-    if sandbox_step is None:
-        sandbox_step = make_sandbox_step()
+        if sandbox_step is None:
+            sandbox_step = make_sandbox_step()
 
-    if code_hook is None:
-        code_hook = make_code_hook(bridge=bridge, validator=validator)
+        if code_hook is None:
+            code_hook = make_code_hook(bridge=bridge, validator=validator)
 
-    return TaskRunner(
-        store=store,
-        bridge=bridge,
-        validator=validator,
-        emit=emit,
-        code_hook=code_hook,
-        sandbox_step=sandbox_step,
-        default_max_tokens=default_max_tokens,
-        enable_diff_refine=True,
-        owns_inference=owns_inference,
-    )
+        return TaskRunner(
+            store=store,
+            bridge=bridge,
+            validator=validator,
+            emit=emit,
+            code_hook=code_hook,
+            sandbox_step=sandbox_step,
+            default_max_tokens=default_max_tokens,
+            enable_diff_refine=True,
+            owns_inference=owns_inference,
+        )
+    except Exception:
+        if owns_inference:
+            bridge.shutdown()
+        raise
 
 
 # ---------------------------------------------------------------------------
