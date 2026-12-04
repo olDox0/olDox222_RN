@@ -13,6 +13,7 @@ _LAZY = {
     "parse_ndjson_line":     ("engine.api.events", "parse_ndjson_line"),
     "iter_events_from_lines":("engine.api.events", "iter_events_from_lines"),
     "InferenceFacade":       ("engine.api.facade", "InferenceFacade"),
+    "InferenceClient":        ("engine.api.protocols", "InferenceClient"),
     "InferenceConfig":       ("engine.api.config", "InferenceConfig"),
 }
 
@@ -24,6 +25,7 @@ __all__ = [
     "to_ndjson",
     "InferenceFacade",
     "InferenceConfig",
+    "InferenceClient",
 ]
 
 def __getattr__(name: str):
