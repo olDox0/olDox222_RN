@@ -259,7 +259,6 @@ def _infer(
     wait_started = time.monotonic()
     with _inference_lock:
         lock_wait_ms = (time.monotonic() - wait_started) * 1000.0
-        started_at = time.monotonic()
 
         # Escolha do backend e toda a operação permanecem sob o mesmo lock.
         if _native is not None:
@@ -352,7 +351,7 @@ def _infer(
         else:
             raise RuntimeError("Modelo nao carregado.")
 
-        elapsed = round(time.monotonic() - started_at, 3)
+        elapsed = round(time.monotonic() - wait_started, 3)
 
     _observe_telemetry("server.infer.lock_wait", lock_wait_ms)
     _observe_telemetry("server.infer.llm_call", llm_call_ms)
