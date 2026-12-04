@@ -73,9 +73,14 @@ class WebCLI:
             return
         try:
             import signal
-            os.kill(pid, signal.SIGTERM)
-            PID_FILE.unlink(missing_ok=True)
-            print(f"[WEB] Encerrado (PID {pid}).")
+            stop_signal = signal.SIGTERM
+            if os.name == "nt":
+                # O processo --bg cria um grupo próprio; CTRL_BREAK permite
+                # que o servidor execute o finally e drene handlers no Windows.
+                stop_signal = getattr(signal, "CTRL_BREAK_EVENT", signal.SIGTERM)
+            os.kill(pid, stop_signal)
+            # O próprio WebServer remove o PID file após concluir o shutdown.
+            print(f"[WEB] Solicitação de encerramento enviada (PID {pid}).")
         except ProcessLookupError:
             PID_FILE.unlink(missing_ok=True)
             print(f"[WEB] PID {pid} já não existe — limpando PID file.")
