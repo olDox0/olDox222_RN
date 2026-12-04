@@ -11,31 +11,109 @@ from engine.core.llm_bridge import BridgeConfig
 from engine.tools import model_catalog
 
 
-def _model_selection_source(
+
+class ModelSelectionError(ValueError):
+    """Invalid explicit model selection with diagnostic provenance."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        alias: str | None,
+        source: str,
+        path: Path | None,
+        file_status: str,
+    ) -> None:
+        super().__init__(message)
+        self.alias = alias
+        self.source = source
+        self.path = path
+        self.file_status = file_status
+
+
+def _resolve_model_alias(alias: str, source: str) -> Path:
+    """Resolve an alias to a GGUF file, preserving the failure reason."""
+    entry = model_catalog.get_entry(alias)
+    raw_path = entry.get("path") if entry is not None else None
+    candidate = Path(raw_path).expanduser() if raw_path else None
+    resolved = model_catalog.resolve_alias(alias)
+
+    if resolved is None:
+        if candidate is not None and candidate.exists():
+            file_status = "not-a-file"
+            reason = f"caminho não é um arquivo: {candidate}"
+        elif candidate is not None:
+            file_status = "missing"
+            reason = f"arquivo ausente: {candidate}"
+        else:
+            file_status = "unresolved-alias"
+            reason = "alias não catalogado ou sem caminho"
+        raise ModelSelectionError(
+            f"{source} {alias!r} inválido: {reason}",
+            alias=alias,
+            source=source,
+            path=candidate,
+            file_status=file_status,
+        )
+
+    model_path = Path(resolved).expanduser()
+    if not model_path.is_file():
+        raise ModelSelectionError(
+            f"{source} {alias!r} inválido: caminho não é um arquivo: {model_path}",
+            alias=alias,
+            source=source,
+            path=model_path,
+            file_status="not-a-file",
+        )
+    return model_path
+
+
+def _resolve_model_selection(
     config: InferenceConfig | None,
-) -> tuple[str, str | None]:
-    """Return the source and selected alias without changing legacy resolution."""
-    if config is not None:
-        if config.model_path is not None:
-            return "direct_config.model_path", None
-        if config.model_alias is not None:
-            return "direct_config.model_alias", config.model_alias
+) -> tuple[Path | None, str, str | None]:
+    """Resolve the model selector using explicit, environment, catalog order."""
+    if config is not None and config.model_path is not None:
+        model_path = Path(config.model_path).expanduser()
+        if not model_path.is_file():
+            file_status = "missing" if not model_path.exists() else "not-a-file"
+            raise ModelSelectionError(
+                f"direct_config.model_path não aponta para um arquivo: {model_path}",
+                alias=None,
+                source="direct_config.model_path",
+                path=model_path,
+                file_status=file_status,
+            )
+        return model_path, "direct_config.model_path", None
+
+    if config is not None and config.model_alias is not None:
+        source = "direct_config.model_alias"
+        return (
+            _resolve_model_alias(config.model_alias, source),
+            source,
+            config.model_alias,
+        )
 
     env_path = os.environ.get("ORN_MODEL_PATH", "").strip()
     if env_path:
-        # BridgeConfig preserves an explicit environment path even if missing.
-        return "environment:ORN_MODEL_PATH", None
+        # Preserva o caminho explícito mesmo se ausente: o status/load reporta
+        # esse caminho, sem trocar silenciosamente por outro modelo.
+        return Path(env_path).expanduser(), "environment:ORN_MODEL_PATH", None
 
     env_alias = os.environ.get("ORN_MODEL_ALIAS", "").strip()
     if env_alias:
-        if model_catalog.resolve_alias(env_alias) is not None:
-            return "environment:ORN_MODEL_ALIAS", env_alias
+        source = "environment:ORN_MODEL_ALIAS"
+        return _resolve_model_alias(env_alias, source), source, env_alias
 
     active_alias = model_catalog.get_active_alias()
-    if active_alias and model_catalog.resolve_alias(active_alias) is not None:
-        return "catalog:active_alias", active_alias
+    if active_alias:
+        source = "catalog:active_alias"
+        return (
+            _resolve_model_alias(active_alias, source),
+            source,
+            active_alias,
+        )
 
-    return "bridge-default", None
+    return None, "bridge-default", None
 
 
 def _source_for_public_field(
@@ -94,30 +172,19 @@ def resolve_bridge_config_with_sources(
     InferenceConfig overrides. The returned sources describe the value that
     actually won. Model checksums are deliberately not computed here.
     """
+    model_path, model_source, model_alias = _resolve_model_selection(config)
     profile_override = config.memory_profile if config is not None else None
-    bridge_config = BridgeConfig(
-        _memory_profile_override=profile_override
-    )
-
-    model_source, model_alias = _model_selection_source(config)
+    bridge_kwargs: dict[str, Any] = {
+        "_memory_profile_override": profile_override,
+        # A seleção já foi validada acima. Evita uma segunda resolução por
+        # ambiente/catálogo e preserva precedência de direct_config explícito.
+        "_skip_model_resolution": True,
+    }
+    if model_path is not None:
+        bridge_kwargs["model_path"] = model_path
+    bridge_config = BridgeConfig(**bridge_kwargs)
 
     if config is not None:
-        if config.model_path is not None:
-            model_path = Path(config.model_path).expanduser()
-            if not model_path.is_file():
-                raise ValueError(
-                    f"model_path explícito não aponta para um arquivo: {model_path}"
-                )
-            bridge_config.model_path = model_path
-        elif config.model_alias is not None:
-            resolved = model_catalog.resolve_alias(config.model_alias)
-            if resolved is None or not Path(resolved).is_file():
-                raise ValueError(
-                    f"model_alias explícito não resolve para um arquivo: "
-                    f"{config.model_alias!r}"
-                )
-            bridge_config.model_path = Path(resolved).expanduser()
-
         transfers = (
             ("n_ctx", "n_ctx"),
             ("active_window", "active_window"),
