@@ -104,8 +104,12 @@ def _run_tests() -> int:
         spec = TaskSpec(goal="g")
         store.new(spec)
 
-        # ---------- com bridge e validator dummies ----------
-        bridge_d = object()
+        # ---------- com cliente e validator dummies ----------
+        class _BridgeDummy:
+            def ask(self, prompt: str, max_tokens: int | None = None) -> str:
+                return ""
+
+        bridge_d = _BridgeDummy()
         validator_d = object()
         sb_d = lambda t: (True, "")
         runner = build_default_runner(
