@@ -249,124 +249,120 @@ def _infer(
     max_tokens: int,
     system_hint: str | None = None,
 ) -> tuple[str, float]:
-    if (_llm is None and _native is None) or _cfg is None:
+    if _cfg is None:
         raise RuntimeError("Modelo nao carregado.")
 
     effective_system_prompt = _cfg.system_prompt
     if system_hint:
         effective_system_prompt = f"{effective_system_prompt}\n{system_hint}"
 
-    if _native is not None:
-        wait_started = time.monotonic()
-        with _inference_lock:
-            lock_wait_ms = (time.monotonic() - wait_started) * 1000.0
-            t0 = time.monotonic()
+    wait_started = time.monotonic()
+    with _inference_lock:
+        lock_wait_ms = (time.monotonic() - wait_started) * 1000.0
+        started_at = time.monotonic()
 
+        # Escolha do backend e toda a operação permanecem sob o mesmo lock.
+        if _native is not None:
             system_block = f"<|im_start|>system\n{effective_system_prompt}<|im_end|>\n"
-            asst_block   = "<|im_start|>assistant\n"
-
-            # Estimativa conservadora: 3 chars ≈ 1 token (pt-BR + código)
-            # Reserva espaço para os tokens de output + margem de segurança (128)
-            max_user_chars = (_cfg.n_ctx - max_tokens - 128) * 3 - len(system_block) - len(asst_block)
-
+            asst_block = "<|im_start|>assistant\n"
+            max_user_chars = (
+                (_cfg.n_ctx - max_tokens - 128) * 3
+                - len(system_block)
+                - len(asst_block)
+            )
             user_prompt = prompt
             if max_user_chars > 0 and len(prompt) > max_user_chars:
                 user_prompt = prompt[:max_user_chars - 30] + "\n[contexto truncado]"
-                print(f"[NATIVE] Prompt truncado: {len(prompt)} → {len(user_prompt)} chars", flush=True)
+                print(
+                    f"[NATIVE] Prompt truncado: {len(prompt)} → {len(user_prompt)} chars",
+                    flush=True,
+                )
 
             native_prompt = (
                 system_block
                 + f"<|im_start|>user\n{user_prompt}<|im_end|>\n"
                 + asst_block
             )
+            llm_started = time.monotonic()
+            native_result = _native.call(native_prompt, max_tokens)
+            llm_call_ms = float(
+                native_result.get(
+                    "llm_call_ms",
+                    (time.monotonic() - llm_started) * 1000.0,
+                )
+            )
+            output = str(native_result.get("text", "")).strip()
 
-            out = _native.call(native_prompt, max_tokens)
-            elapsed = round(time.monotonic() - t0, 3)
-        llm_call_ms = float(out.get("llm_call_ms", elapsed * 1000.0))
-        _observe_telemetry("server.infer.lock_wait", lock_wait_ms)
-        _observe_telemetry("server.infer.llm_call", llm_call_ms)
-        with _lock:
-            _stats["last_lock_wait_ms"] = round(lock_wait_ms, 4)
-            _stats["last_llm_call_ms"]  = round(llm_call_ms, 4)
-            _stats["sum_lock_wait_ms"]  += lock_wait_ms
-            _stats["sum_llm_call_ms"]  += llm_call_ms
-        return str(out.get("text", "")).strip(), elapsed
+        elif _llm is not None:
+            global _system_tokens
+            prompt_input = None
 
-    global _system_tokens
-    prompt_input = None
-
-    # Tenta usar os tokens pré-calculados (Prompt Caching) para pular processamento
-    if _system_tokens is not None and not system_hint:
-        try:
-            user_str = f"<|im_start|>user\n{prompt}<|im_end|>\n<|im_start|>assistant\n"
-            with _inference_lock:
+            # Prompt caching: tokenize e inferência usam a mesma seção crítica.
+            if _system_tokens is not None and not system_hint:
                 try:
-                    user_tokens = _llm.tokenize(user_str.encode("utf-8"), special=True)
-                except TypeError:
-                    user_tokens = _llm.tokenize(user_str.encode("utf-8"))
-            prompt_input = _system_tokens + user_tokens
-        except Exception:
-            pass
+                    user_str = (
+                        f"<|im_start|>user\n{prompt}<|im_end|>\n"
+                        f"<|im_start|>assistant\n"
+                    )
+                    try:
+                        user_tokens = _llm.tokenize(
+                            user_str.encode("utf-8"), special=True
+                        )
+                    except TypeError:
+                        user_tokens = _llm.tokenize(user_str.encode("utf-8"))
+                    prompt_input = _system_tokens + user_tokens
+                except Exception:
+                    prompt_input = None
 
-    # Fallback caso a tokenização manual falhe
-    if prompt_input is None:
-        prompt_input = (
-            f"<|im_start|>system\n{effective_system_prompt}<|im_end|>\n"
-            f"<|im_start|>user\n{prompt}<|im_end|>\n"
-            f"<|im_start|>assistant\n"
-        )
-
-    t0 = time.monotonic()
-    t_wait0 = t0
-
-    with _inference_lock:
-        lock_wait_ms = (time.monotonic() - t_wait0) * 1000.0
-        t_llm0 = time.monotonic()
-
-        infer_kwargs: dict[str, Any] = {
-            "max_tokens": max_tokens,
-            "stop": ["<|im_end|>", "</s>", "| stopgen |", "|stopgen|"],
-            "echo": False,
-            "temperature": _cfg.temperature,
-            "top_p": _cfg.top_p,
-            "top_k": _cfg.top_k,
-            "repeat_penalty": _cfg.repeat_penalty,
-        }
-
-        min_p = getattr(_cfg, "min_p", None)
-        if min_p is not None:
-            infer_kwargs["min_p"] = float(min_p)
-
-        # Chama o LLM passando a lista de tokens numéricos (MUITO mais rápido) ou a string bruta
-        try:
-            out = _llm(prompt_input, **infer_kwargs)
-        except Exception:
-            # Se a versão do llama-cpp-python não aceitar lista de tokens, faz fallback seguro pra string
-            if isinstance(prompt_input, list):
-                fallback_str = (
+            if prompt_input is None:
+                prompt_input = (
                     f"<|im_start|>system\n{effective_system_prompt}<|im_end|>\n"
                     f"<|im_start|>user\n{prompt}<|im_end|>\n"
                     f"<|im_start|>assistant\n"
                 )
-                out = _llm(fallback_str, **infer_kwargs)
-            else:
-                raise
 
-    llm_call_ms = (time.monotonic() - t_llm0) * 1000.0
+            infer_kwargs: dict[str, Any] = {
+                "max_tokens": max_tokens,
+                "stop": ["<|im_end|>", "</s>", "| stopgen |", "|stopgen|"],
+                "echo": False,
+                "temperature": _cfg.temperature,
+                "top_p": _cfg.top_p,
+                "top_k": _cfg.top_k,
+                "repeat_penalty": _cfg.repeat_penalty,
+            }
+            min_p = getattr(_cfg, "min_p", None)
+            if min_p is not None:
+                infer_kwargs["min_p"] = float(min_p)
 
-    # VVV ADICIONE ESTE BLOCO DE VOLTA VVV
+            llm_started = time.monotonic()
+            try:
+                raw_output = _llm(prompt_input, **infer_kwargs)
+            except Exception:
+                if isinstance(prompt_input, list):
+                    fallback_prompt = (
+                        f"<|im_start|>system\n{effective_system_prompt}<|im_end|>\n"
+                        f"<|im_start|>user\n{prompt}<|im_end|>\n"
+                        f"<|im_start|>assistant\n"
+                    )
+                    raw_output = _llm(fallback_prompt, **infer_kwargs)
+                else:
+                    raise
+            llm_call_ms = (time.monotonic() - llm_started) * 1000.0
+            output = raw_output["choices"][0]["text"].strip()
+        else:
+            raise RuntimeError("Modelo nao carregado.")
+
+        elapsed = round(time.monotonic() - started_at, 3)
+
     _observe_telemetry("server.infer.lock_wait", lock_wait_ms)
     _observe_telemetry("server.infer.llm_call", llm_call_ms)
-
     with _lock:
         _stats["last_lock_wait_ms"] = round(lock_wait_ms, 4)
         _stats["last_llm_call_ms"] = round(llm_call_ms, 4)
         _stats["sum_lock_wait_ms"] += lock_wait_ms
         _stats["sum_llm_call_ms"] += llm_call_ms
 
-    elapsed = round(time.monotonic() - t0, 3)
-    return out["choices"][0]["text"].strip(), elapsed
-
+    return output, elapsed
 
 def _infer_stream(prompt: str, max_tokens: int):
     """Mantém o lock durante toda a iteração e o cancelamento do stream."""
