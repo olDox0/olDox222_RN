@@ -63,7 +63,9 @@ def test_serve_waits_for_active_handler_before_returning(monkeypatch) -> None:
         try:
             wake = socket.create_connection(("127.0.0.1", port), timeout=1)
             wake.close()
-        except ConnectionRefusedError:
+        except OSError:
+            # O listener pode ter fechado entre o sinal de shutdown e a
+            # tentativa de wake-up; no Windows isso também pode ser timeout.
             pass
         assert not finished.wait(1.25)
         release.set()
