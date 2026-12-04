@@ -4,7 +4,7 @@
 **Data:** 2026-12-04  
 **Branch de referência:** `feat/runtime-ownership-stage-1-alpine`  
 **HEAD do código validado:** `ab68199b5ae131fd3f8cea6fe904ac0a18f02163`  
-**HEAD documental após consolidação:** `ca6d25b1d046cb5a4993dba90946549a467a2931`  
+**HEAD documental após consolidação:** `db6421f6de2a851408b45e8fa847e35843d7c117`  
 **Plano de execução histórico:** [ORN Runtime Hardening Blitz](orn_runtime_hardening_blitz_2026-11-28.md)  
 **Decisões:** [ADR-001](../decisions/ADR-001-inference-facade.md), [ADR-002](../decisions/ADR-002-runtime-ownership.md), [ADR-003](../decisions/ADR-003-inference-config-contract.md)
 
