@@ -1,6 +1,6 @@
 # RH-ADR-03 — Contrato público de configuração da inferência
 
-**Estado:** Implementada parcialmente; testes unitários validados no Windows; integração real Alpine/Linux pendente  
+**Estado:** Implementada parcialmente; base de configuração validada no Windows; RH-02A (procedência/metadados) publicado e aguardando validação local; integração Alpine/Linux pendente  
 **Data:** 2026-11-28  
 **Branch de referência:** `linux-alpine-sicdox-bridge`  
 **Branch da implementação registrada:** `feat/runtime-ownership-stage-1-alpine`  
@@ -302,4 +302,18 @@ Implementação presente na branch:
 
 A ADR-003 está implementada no caminho direto com cobertura unitária; não está homologada como contrato multiplataforma final até o gate de integração.
 
+
+## 8. RH-02A — Procedência e metadados de modelo (2026-12-04)
+
+Na branch `feat/runtime-ownership-stage-1-alpine` foi acrescentado:
+
+- `resolve_bridge_config_with_sources()`, que retorna a configuração efetiva e a origem de cada campo público inspecionado;
+- distinção entre valores solicitados (`requested_inference_config`) e efetivos (`inference_config`);
+- `model_metadata` em status direto, com alias, caminho, natureza absoluta/relativa, estado do arquivo e tamanho;
+- metadados de catálogo e SHA-256 previamente armazenado no cache local, sempre sinalizado como não verificado;
+- testes para seleção por alias ativo, perfil de memória, variáveis ambientais e prioridade de overrides explícitos.
+
+A implementação não calcula hash, não carrega o modelo e não altera o protocolo remoto. Os novos testes foram publicados, mas ainda aguardam execução no Windows local. Portanto, este checkpoint não está validado.
+
+Permanecem para RH-02: definir o tratamento de alias ambiental inválido, permitir que status apresente configurações/modelos explicitamente inválidos sem mascarar a causa, documentar a resolução de caminhos relativos ao diretório de trabalho e decidir se o catálogo é local por instalação ou se haverá um template versionado. A pasta `data/` está excluída pelo `.gitignore`, embora o comentário de `model_catalog.py` descreva `data/model_catalog.json` como versionado; não se deve alterar essa política sem decisão explícita.
 
