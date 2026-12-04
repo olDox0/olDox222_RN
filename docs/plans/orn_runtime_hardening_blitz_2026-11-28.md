@@ -3,7 +3,7 @@
 **Versão do plano:** 0.1 — rascunho para revisão  
 **Data:** 2026-11-28  
 **Fase:** implementação incremental / RH-01  
-**Estado:** RH-01 em execução; Etapa 1 validada na linha Alpine; migração do Executive (Etapa 2) implementada e aguardando testes  
+**Estado:** RH-01 em execução; Etapas 1 e 2 validadas na linha Alpine; Etapa 3 (Protocol estrutural) implementada, validação focada pendente  
 **Desenho associado:** [Rascunho de arquitetura e contratos](orn_runtime_hardening_design_draft_2026-11-28.md)  
 **Evidência técnica:** [EXP-012 — SiCDoxBridge no Alpine/QEMU](../research/alpine_orn_bridge_perf_2026-11-28.md)  
 **Experimento de backend:** [EXP-010 — CPU genérico vs. otimizado](../research/alpine_qwen_cpu_simd_benchmark_2026-11-27.md)
@@ -225,6 +225,33 @@ Implementado em `engine/core/executive.py`:
 **Conclusão do gate da Etapa 2:** validado quanto aos testes direcionados e à ausência de novas regressões na suíte completa. As 15 falhas preexistentes continuam abertas e devem ser tratadas separadamente.
 
 **Próximo estágio:** consolidar os Protocols/interfaces estruturais de inferência para CodeHook e CodeAssembler, após inventariar os consumidores e chamadas existentes. `InferQueue` permanece no repositório até auditoria de imports/compatibilidade. WebServer, TaskRunner e drenagem do `orn-server` continuam fora desta etapa.
+
+
+### Checkpoint de implementação — Etapa 3: Protocol estrutural — 2026-12-04
+
+**Branch:** `feat/runtime-ownership-stage-1-alpine`  
+**Estado:** implementação publicada; validação direcionada pendente no ambiente Windows/Python 3.12.4.
+
+**Inventário e decisão de contrato:**
+
+- `engine/thinking/code_hook.py`: `_run_c_fix_loop`, `_run_assembler_fix` e `apply_code_hook` usam somente `ask(prompt, max_tokens=...)`.
+- `engine/thinking/assembler.py`: `_refine_loop` usa somente `ask(prompt, max_tokens=...)`.
+- `engine/core/executive.py` injeta a `InferenceFacade`; `engine/web/handler.py` usa adaptadores locais sobre a facade; `engine/tools/server_client.py` oferece um adaptador TCP; `engine/tasks/hooks.py` encaminha o cliente recebido. Esses consumidores não exigem operações de lifecycle do cliente.
+- Foi criado `engine/api/protocols.py`, com o Protocol estrutural `InferenceClient`. O contrato exige apenas `ask(prompt, max_tokens=...) -> str`; não presume `stats`, `clear_context` ou `shutdown`.
+- `InferenceClient` foi exportado pela API pública `engine.api`.
+- As anotações de `apply_code_hook` e `CodeAssembler` foram migradas de `SiCDoxBridge` para `InferenceClient`. Os parâmetros públicos continuam chamados `bridge` para preservar chamadas existentes por palavra-chave.
+- `InferQueue`, `WebServer`, `TaskRunner` e a drenagem de `orn-server` não foram alterados nesta etapa.
+
+**Testes adicionados:**
+
+- `tests/test_inference_client_protocol.py` verifica a aceitação estrutural de um cliente que implementa somente `ask()` e confirma as anotações dos dois consumidores.
+- Os testes ainda precisam ser executados localmente. Nenhum resultado de CI foi apresentado para estes commits; portanto, esta etapa não está marcada como validada.
+
+**Comando inicial recomendado:**
+
+- `python -m pytest tests/test_inference_client_protocol.py tests/test_assembler_task_parts.py tests/test_executive_inference_facade.py -q`
+
+**Próximo gate:** executar os testes focados, comparar a suíte completa com o baseline de 188/203 (as mesmas 15 falhas preexistentes) e, se não houver falha nova, marcar a Etapa 3 como validada. Depois disso, iniciar a auditoria de ownership de `WebServer` e `TaskRunner`, sem remover `InferQueue` antes da auditoria final de imports.
 
 
 ### Registro de isolamento da pesquisa Numpyless — 2026-12-04
