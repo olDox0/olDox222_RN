@@ -74,7 +74,9 @@ def _source_for_public_field(
         "active_window",
         "ttl_seconds",
     }:
-        return f"memory_profile:low via {profile_source}"
+        default_value = BridgeConfig.__dataclass_fields__[name].default
+        if getattr(bridge_config, name) != default_value:
+            return f"memory_profile:low via {profile_source}"
 
     if name == "default_max_tokens":
         return "facade-default"
