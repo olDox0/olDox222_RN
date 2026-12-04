@@ -154,6 +154,10 @@ def _resolve_model_alias_strict(alias: str, source: str) -> Path:
         raise ValueError(f"{source} {alias!r} inválido: {reason}")
 
     model_path = Path(resolved).expanduser()
+    if not model_path.exists():
+        raise ValueError(
+            f"{source} {alias!r} inválido: arquivo ausente: {model_path}"
+        )
     if not model_path.is_file():
         raise ValueError(
             f"{source} {alias!r} inválido: caminho não é um arquivo: {model_path}"
