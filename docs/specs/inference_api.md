@@ -1,4 +1,7 @@
 # ORN — Inference API Specification
+
+> **Status:** especificação histórica/incompleta (2026-02-19). O conteúdo abaixo ainda descreve `SiCDoxBridge` como ponto de entrada exclusivo e não representa a arquitetura atual baseada em `InferenceFacade`, `InferenceClient` e ownership definido nas ADRs. Não usar este arquivo como contrato público vigente. A revisão completa está prevista em RH-07 no [roadmap consolidado](../plans/orn_runtime_refactor_roadmap_2026-12-04.md).
+
 **CR:** 2026.02.19 | **AT:** 2026.02.19
 
 ---
