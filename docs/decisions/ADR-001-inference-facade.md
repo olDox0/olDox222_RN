@@ -1,6 +1,6 @@
 # ADR-001 — InferenceFacade como fronteira pública de inferência
 
-**Estado:** Aceita; implementação incremental parcial em RH-01  
+**Estado:** Aceita; fluxo principal e ownership das Etapas 1–5 implementados e validados; ferramentas especializadas e documentação pública final ainda pendentes  
 **Data da decisão:** 2026-11-28  
 **Fase:** ORN Runtime Hardening  
 **Responsável pela decisão:** projeto ORN  
