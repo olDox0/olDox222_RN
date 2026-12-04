@@ -238,3 +238,107 @@ def test_explicit_unknown_model_alias_fails_without_fallback(
 
     with pytest.raises(ValueError, match="model_alias"):
         resolve_bridge_config(InferenceConfig(model_alias="unknown"))
+
+def test_model_catalog_invalid_environment_alias_does_not_fallback(
+    monkeypatch, tmp_path: Path
+) -> None:
+    model = tmp_path / "active.gguf"
+    model.touch()
+    monkeypatch.delenv("ORN_MODEL_PATH", raising=False)
+    monkeypatch.setenv("ORN_MODEL_ALIAS", "missing-env-alias")
+    monkeypatch.setattr(
+        model_catalog,
+        "get_active_alias",
+        lambda: "valid-active-alias",
+    )
+    monkeypatch.setattr(
+        model_catalog,
+        "resolve_alias",
+        lambda alias: model if alias == "valid-active-alias" else None,
+    )
+
+    with pytest.raises(ValueError, match="ORN_MODEL_ALIAS.*missing-env-alias"):
+        model_catalog.resolve_active_model()
+
+
+def test_model_catalog_invalid_active_alias_is_not_ignored(monkeypatch) -> None:
+    monkeypatch.delenv("ORN_MODEL_PATH", raising=False)
+    monkeypatch.delenv("ORN_MODEL_ALIAS", raising=False)
+    monkeypatch.setattr(model_catalog, "get_active_alias", lambda: "stale-active")
+    monkeypatch.setattr(model_catalog, "resolve_alias", lambda _alias: None)
+
+    with pytest.raises(ValueError, match="active_alias.*stale-active"):
+        model_catalog.resolve_active_model()
+
+
+def test_model_catalog_preserves_explicit_missing_model_path(monkeypatch) -> None:
+    missing = Path("models") / "not-installed.gguf"
+    monkeypatch.setenv("ORN_MODEL_PATH", str(missing))
+    monkeypatch.setenv("ORN_MODEL_ALIAS", "valid-alias")
+    monkeypatch.setattr(model_catalog, "resolve_alias", lambda _alias: Path("valid.gguf"))
+
+    assert model_catalog.resolve_active_model() == missing
+
+
+def test_bridge_config_does_not_swallow_invalid_environment_alias(monkeypatch) -> None:
+    original_resolver = model_catalog.resolve_active_model
+    for key in ("ORN_MODEL_PATH", "ORN_MODEL_ALIAS"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("ORN_MODEL_ALIAS", "missing-env-alias")
+    monkeypatch.setattr(model_catalog, "resolve_active_model", original_resolver)
+    monkeypatch.setattr(model_catalog, "get_active_alias", lambda: "valid-active")
+    monkeypatch.setattr(model_catalog, "resolve_alias", lambda _alias: None)
+
+    with pytest.raises(ValueError, match="ORN_MODEL_ALIAS.*missing-env-alias"):
+        BridgeConfig()
+
+
+def test_invalid_environment_alias_is_not_hidden_by_active_catalog_alias(
+    monkeypatch, tmp_path: Path
+) -> None:
+    _clean_environment(monkeypatch)
+    active_model = tmp_path / "active.gguf"
+    active_model.touch()
+    monkeypatch.setenv("ORN_MODEL_ALIAS", "missing-env-alias")
+    monkeypatch.setattr(model_catalog, "get_active_alias", lambda: "valid-active")
+    monkeypatch.setattr(
+        model_catalog,
+        "resolve_alias",
+        lambda alias: active_model if alias == "valid-active" else None,
+    )
+
+    with pytest.raises(ValueError, match="ORN_MODEL_ALIAS.*missing-env-alias"):
+        resolve_bridge_config(InferenceConfig())
+
+
+def test_explicit_inference_model_path_overrides_invalid_environment_alias(
+    monkeypatch, tmp_path: Path
+) -> None:
+    _clean_environment(monkeypatch)
+    explicit_model = tmp_path / "explicit.gguf"
+    explicit_model.touch()
+    monkeypatch.setenv("ORN_MODEL_ALIAS", "missing-env-alias")
+    monkeypatch.setattr(model_catalog, "resolve_alias", lambda _alias: None)
+
+    resolved = resolve_bridge_config(InferenceConfig(model_path=explicit_model))
+
+    assert resolved.model_path == explicit_model
+
+
+def test_explicit_inference_model_alias_overrides_invalid_environment_alias(
+    monkeypatch, tmp_path: Path
+) -> None:
+    _clean_environment(monkeypatch)
+    selected_model = tmp_path / "selected.gguf"
+    selected_model.touch()
+    monkeypatch.setenv("ORN_MODEL_ALIAS", "missing-env-alias")
+    monkeypatch.setattr(
+        model_catalog,
+        "resolve_alias",
+        lambda alias: selected_model if alias == "selected" else None,
+    )
+
+    resolved = resolve_bridge_config(InferenceConfig(model_alias="selected"))
+
+    assert resolved.model_path == selected_model
+
