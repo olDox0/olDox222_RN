@@ -137,29 +137,50 @@ def resolve_alias(alias: str) -> Path | None:
     return p if p.exists() else None
 
 
+def _resolve_model_alias_strict(alias: str, source: str) -> Path:
+    """Resolve alias GGUF e rejeita entradas ausentes ou que não sejam arquivos."""
+    entry = get_entry(alias)
+    raw_path = entry.get("path") if entry is not None else None
+    candidate = Path(raw_path).expanduser() if raw_path else None
+    resolved = resolve_alias(alias)
+
+    if resolved is None:
+        if entry is None:
+            reason = "alias não catalogado"
+        elif not raw_path:
+            reason = "entrada sem caminho de modelo"
+        else:
+            reason = f"arquivo ausente: {candidate}"
+        raise ValueError(f"{source} {alias!r} inválido: {reason}")
+
+    model_path = Path(resolved).expanduser()
+    if not model_path.is_file():
+        raise ValueError(
+            f"{source} {alias!r} inválido: caminho não é um arquivo: {model_path}"
+        )
+    return model_path
+
+
 def resolve_active_model() -> Path | None:
     """
-    Resolve o modelo ativo com precedência:
-      1. env ORN_MODEL_PATH       (override absoluto)
-      2. env ORN_MODEL_ALIAS      (alias específico)
-      3. catálogo active_alias
-    Retorna None se nada resolver — o chamador decide o fallback.
+    Resolve o modelo ativo com precedência estrita:
+      1. env ORN_MODEL_PATH       (caminho explícito, mesmo se ainda ausente)
+      2. env ORN_MODEL_ALIAS      (alias obrigatório e validado)
+      3. catálogo active_alias    (alias obrigatório e validado)
+    Retorna None somente quando nenhuma seleção foi configurada.
     """
     env_path = os.environ.get("ORN_MODEL_PATH", "").strip()
     if env_path:
-        p = Path(env_path)
-        if p.exists():
-            return p
+        # A seleção explícita nunca deve cair silenciosamente em outro modelo.
+        return Path(env_path).expanduser()
 
     env_alias = os.environ.get("ORN_MODEL_ALIAS", "").strip()
     if env_alias:
-        p = resolve_alias(env_alias)
-        if p is not None:
-            return p
+        return _resolve_model_alias_strict(env_alias, "ORN_MODEL_ALIAS")
 
     active = get_active_alias()
     if active:
-        return resolve_alias(active)
+        return _resolve_model_alias_strict(active, "catalog:active_alias")
 
     return None
 
