@@ -8,8 +8,8 @@ Uso no CLI (passo 6):
     runner = build_default_runner(TaskStore())
     runner.run(task_id)
 
-O ``bridge`` e o ``validator`` são lazy-instanciados só se não forem
-passados — permite testes sem carregar modelo.
+O cliente de inferência e o validator são criados somente quando não forem
+injetados. O runner assume a propriedade apenas do cliente criado pela factory.
 """
 from __future__ import annotations
 
@@ -32,11 +32,13 @@ def build_default_runner(
     lazy_bridge:   bool = True,
     default_max_tokens: int = 512,   # <-- NOVO
 ) -> TaskRunner:
+    owns_inference = False
     if bridge is None:
         if not lazy_bridge:
             raise ValueError("bridge obrigatório quando lazy_bridge=False")
-        from engine.core.llm_bridge import SiCDoxBridge
-        bridge = SiCDoxBridge()
+        from engine.api import InferenceFacade
+        bridge = InferenceFacade(prefer="auto")
+        owns_inference = True
 
     if validator is None:
         from engine.core.logic_filter import SiCDoxValidator
@@ -57,6 +59,7 @@ def build_default_runner(
         sandbox_step=sandbox_step,
         default_max_tokens=default_max_tokens,
         enable_diff_refine=True,
+        owns_inference=owns_inference,
     )
 
 
