@@ -80,7 +80,6 @@ def test_serve_waits_for_active_handler_before_returning(monkeypatch) -> None:
 
 
 def test_inference_stream_holds_backend_lock_until_closed(monkeypatch) -> None:
-    yielded = threading.Event()
     acquired = threading.Event()
     waiter_started = threading.Event()
 
