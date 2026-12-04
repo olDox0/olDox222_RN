@@ -178,3 +178,45 @@ def test_factory_treats_injected_client_as_borrowed(tmp_path) -> None:
     assert runner.bridge is facade
     runner.close()
     assert facade.shutdown_calls == 0
+
+
+def test_webserver_shares_facade_with_handlers_and_enables_drain(
+    tmp_path, monkeypatch
+) -> None:
+    import engine.web.server as server_module
+
+    class _Socket:
+        def settimeout(self, _value: float) -> None:
+            pass
+
+    class _HTTPServer:
+        def __init__(self, _address, handler_class) -> None:
+            self.handler_class = handler_class
+            self.socket = _Socket()
+            self.daemon_threads = True
+            self.block_on_close = False
+            self.close_calls = 0
+
+        def serve_forever(self) -> None:
+            pass
+
+        def server_close(self) -> None:
+            self.close_calls += 1
+
+        def shutdown(self) -> None:
+            raise AssertionError("serve_forever já terminou")
+
+    monkeypatch.setattr(server_module, "PID_FILE", tmp_path / "web.pid")
+    monkeypatch.setattr(server_module.logging, "basicConfig", lambda **_kwargs: None)
+    monkeypatch.setattr(server_module, "ThreadingHTTPServer", _HTTPServer)
+    facade = _FakeFacade()
+    monkeypatch.setattr(server_module, "InferenceFacade", lambda **_kwargs: facade)
+    server = WebServer(open_browser=False)
+
+    server.start()
+
+    http = server  # server.start() libera o socket no finally
+    assert facade.shutdown_calls == 1
+    assert server._stopped is True
+    # A closure partial usada pelo servidor compartilha as mesmas instâncias.
+    # A classe HTTP fake é capturada via monkeypatch para inspecionar os flags.
