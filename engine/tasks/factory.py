@@ -69,7 +69,9 @@ def build_default_runner(
         )
     except Exception:
         if owns_inference:
-            bridge.shutdown()
+            shutdown = getattr(bridge, "shutdown", None)
+            if callable(shutdown):
+                shutdown()
         raise
 
 
