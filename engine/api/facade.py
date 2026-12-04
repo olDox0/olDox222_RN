@@ -268,8 +268,12 @@ class InferenceFacade:
                 try:
                     stat = model_path.stat()
                     if model_path.is_file():
-                        file_status = "missing" if exc.file_status == "missing" else "present"
-                        size_bytes = stat.st_size if file_status == "present" else None
+                        file_status = (
+                            "missing" if exc.file_status == "missing" else "present"
+                        )
+                        size_bytes = (
+                            stat.st_size if file_status == "present" else None
+                        )
                     else:
                         file_status = "not-a-file"
                 except OSError:
