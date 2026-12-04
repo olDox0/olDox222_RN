@@ -234,19 +234,18 @@ class InferenceFacade:
 
     def _direct_status(self) -> dict:
         from dataclasses import fields
-        from engine.api._config_resolver import resolve_bridge_config
-
-        resolved = resolve_bridge_config(self._direct_config)
-        configured = self._direct_config
-        public_fields = (
-            "n_ctx", "active_window", "n_batch", "n_threads",
-            "n_threads_batch", "n_gpu_layers", "ttl_seconds",
-            "default_max_tokens", "temperature", "top_p", "top_k",
-            "repeat_penalty", "min_p", "memory_profile",
+        from engine.api._config_resolver import (
+            describe_model,
+            resolve_bridge_config_with_sources,
         )
+
+        resolved, sources, model_alias = resolve_bridge_config_with_sources(
+            self._direct_config
+        )
+        configured = self._direct_config
         effective = {
             "model_path": str(resolved.model_path),
-            "model_alias": configured.model_alias if configured else None,
+            "model_alias": model_alias,
             "memory_profile": resolved.memory_profile,
             "n_ctx": resolved.n_ctx,
             "active_window": resolved.active_window,
@@ -262,52 +261,22 @@ class InferenceFacade:
             "repeat_penalty": resolved.repeat_penalty,
             "min_p": resolved.min_p,
         }
-        sources = {}
+
+        # Reporta a configuração solicitada além da efetiva: isso torna
+        # explícito quando a normalização (ex.: active_window <= n_ctx)
+        # alterou um override antes de chegar ao backend.
+        requested = {}
         if configured is not None:
-            sources = {
-                field.name: "direct_config"
+            requested = {
+                field.name: (
+                    str(getattr(configured, field.name))
+                    if field.name == "model_path"
+                    and getattr(configured, field.name) is not None
+                    else getattr(configured, field.name)
+                )
                 for field in fields(configured)
                 if getattr(configured, field.name) is not None
             }
-
-        if configured is not None and (
-            configured.model_path is not None
-            or configured.model_alias is not None
-        ):
-            sources["model_path"] = "direct_config"
-        elif os.environ.get("ORN_MODEL_PATH", "").strip():
-            sources["model_path"] = "environment:ORN_MODEL_PATH"
-        elif os.environ.get("ORN_MODEL_ALIAS", "").strip():
-            sources["model_path"] = "environment:ORN_MODEL_ALIAS"
-        else:
-            try:
-                from engine.tools import model_catalog
-                sources["model_path"] = (
-                    "catalog:active_alias"
-                    if model_catalog.get_active_alias()
-                    else "default"
-                )
-            except Exception:
-                sources["model_path"] = "default"
-
-        if configured is not None and configured.memory_profile is not None:
-            sources["memory_profile"] = "direct_config"
-        elif "ORN_MEMORY_PROFILE" in os.environ:
-            sources["memory_profile"] = "environment:ORN_MEMORY_PROFILE"
-        else:
-            sources["memory_profile"] = "default"
-
-        for name in public_fields:
-            if name in sources:
-                continue
-            if name == "active_window" and "ORN_ACTIVE_WINDOW" in os.environ:
-                sources[name] = "environment:ORN_ACTIVE_WINDOW"
-            elif name == "min_p" and "ORN_MIN_P" in os.environ:
-                sources[name] = "environment:ORN_MIN_P"
-            elif name == "default_max_tokens":
-                sources[name] = "facade-default"
-            else:
-                sources[name] = "default"
 
         model_loaded = False
         if self._bridge is not None:
@@ -322,7 +291,9 @@ class InferenceFacade:
             "configuration_owner": "client",
             "model_loaded": model_loaded,
             "inference_config": effective,
+            "requested_inference_config": requested,
             "config_sources": sources,
+            "model_metadata": describe_model(resolved, model_alias),
         }
 
     # ── Estado e seleção de transporte ───────────────────────────────
