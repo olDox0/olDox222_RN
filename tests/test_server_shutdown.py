@@ -163,3 +163,42 @@ def test_shutdown_waits_for_active_native_inference_and_is_idempotent(
 
     server_module._shutdown_event.clear()
     server_module._shutdown_complete.clear()
+
+
+def test_disconnected_stream_closes_generator_and_releases_backend_lock(monkeypatch) -> None:
+    closed = threading.Event()
+
+    class _Connection:
+        def __init__(self) -> None:
+            self.send_calls = 0
+            self.closed = False
+
+        def settimeout(self, _timeout: float) -> None:
+            pass
+
+        def recv(self, _size: int) -> bytes:
+            return b'{"prompt":"stream","stream":true}\n'
+
+        def sendall(self, _data: bytes) -> None:
+            self.send_calls += 1
+            if self.send_calls == 2:
+                raise OSError("client disconnected")
+
+        def close(self) -> None:
+            self.closed = True
+
+    def fake_stream(_prompt: str, _max_tokens: int):
+        try:
+            yield {"delta": "chunk", "done": False}
+        finally:
+            closed.set()
+
+    conn = _Connection()
+    monkeypatch.setattr(server_module, "_infer_stream", fake_stream)
+    monkeypatch.setattr(server_module, "_stats", dict(server_module._stats))
+    server_module._handle(conn)  # type: ignore[arg-type]
+
+    assert closed.is_set()
+    assert conn.closed is True
+    assert server_module._inference_lock.acquire(timeout=1)
+    server_module._inference_lock.release()
