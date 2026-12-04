@@ -1,6 +1,6 @@
 # ADR-002 — Ownership da sessão de inferência e ciclo de vida
 
-**Estado:** Aceita para arquitetura; implementação pendente  
+**Estado:** Aceita; Etapas 1–4 implementadas e validadas; Etapa 5 em validação  
 **Data da decisão:** 2026-11-28  
 **Fase:** ORN Runtime Hardening  
 **Relacionados:** [ADR-001 — InferenceFacade como fronteira pública](ADR-001-inference-facade.md), RH-01, RH-02, RH-03
