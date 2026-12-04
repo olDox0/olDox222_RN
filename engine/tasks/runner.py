@@ -17,8 +17,11 @@ from __future__ import annotations
 import json
 import re
 import sys
+import threading
 import traceback
 from typing import Any, Callable
+
+from engine.api.protocols import InferenceClient
 
 from engine.tasks import prompts
 from engine.tasks.model import (
@@ -287,7 +290,7 @@ class TaskRunner:
     def __init__(
         self,
         store: TaskStore,
-        bridge: Any,
+        bridge: InferenceClient,
         validator: Any,
         *,
         emit: Callable[[dict], None] | None = None,
@@ -295,6 +298,7 @@ class TaskRunner:
         sandbox_step: Callable[[Task], tuple[bool, str]] | None = None,
         default_max_tokens: int = 512,
         enable_diff_refine: bool = False,
+        owns_inference: bool = False,
     ) -> None:
         self.store = store
         self.bridge = bridge
@@ -304,6 +308,35 @@ class TaskRunner:
         self._sandbox_step = sandbox_step
         self._default_max_tokens = max(64, int(default_max_tokens))
         self.enable_diff_refine = enable_diff_refine
+        self._owns_inference = bool(owns_inference)
+        self._closed = False
+        # run() e close() são serializados: close aguarda o ciclo de tarefa ativo.
+        self._lifecycle_lock = threading.Lock()
+
+    def close(self) -> None:
+        """Encerra o recurso de inferência somente quando este runner o possui.
+
+        O lock aguarda um run() em andamento e impede novas execuções após close.
+        """
+        with self._lifecycle_lock:
+            if self._closed:
+                return
+            self._closed = True
+            if not self._owns_inference:
+                return
+
+            shutdown = getattr(self.bridge, "shutdown", None)
+            if not callable(shutdown):
+                shutdown = getattr(self.bridge, "close", None)
+            if not callable(shutdown):
+                raise TypeError(
+                    "o cliente de inferência próprio não oferece shutdown() ou close()"
+                )
+            shutdown()
+
+    def shutdown(self) -> None:
+        """Alias explícito para close()."""
+        self.close()
 
     # ------------------------------------------------------------------
     # emissão
@@ -603,6 +636,12 @@ class TaskRunner:
     # entry point
     # ------------------------------------------------------------------
     def run(self, task_id: str) -> Task:
+        with self._lifecycle_lock:
+            if self._closed:
+                raise RuntimeError("TaskRunner encerrado")
+            return self._run_task(task_id)
+
+    def _run_task(self, task_id: str) -> Task:
         task = self.store.load(task_id)
 
         if task.status == TaskStatus.PENDING:
