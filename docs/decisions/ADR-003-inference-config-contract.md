@@ -1,6 +1,6 @@
 # RH-ADR-03 — Contrato público de configuração da inferência
 
-**Estado:** Implementada parcialmente; RH-02A validado no Windows; RH-02B (seleção estrita de aliases) publicado e aguardando testes locais; integração Alpine/Linux pendente  
+**Estado:** Implementada parcialmente; RH-02A e RH-02B validados no Windows; integração Alpine/Linux pendente  
 **Data:** 2026-11-28  
 **Branch de referência:** `linux-alpine-sicdox-bridge`  
 **Branch da implementação registrada:** `feat/runtime-ownership-stage-1-alpine`  
@@ -332,5 +332,5 @@ A implementação em `feat/runtime-ownership-stage-1-alpine` passou a tratar sel
 
 Foram acrescentados 11 testes para alias ambiental inválido sem fallback para alias ativo válido, alias ativo obsoleto, caminho explícito ausente, precedência de `ORN_MODEL_PATH`, alias ambiental válido e overrides de `InferenceConfig`, além do diagnóstico da facade.
 
-**Estado da validação:** alterações e testes publicados na branch, mas ainda não executados no ambiente Windows local. RH-02B não deve ser marcado como validado até a suíte direcionada e a suíte completa serem executadas e comparadas com o baseline RH-02A. A validação de integração real em Alpine/Linux permanece pendente.
+**Validação Windows / Python 3.12.4:** 77/77 testes direcionados aprovados; suíte completa 232 coletados, 217 aprovados e 15 falhas. As 15 falhas correspondem exatamente à lista preexistente do baseline RH-02A, sem novas falhas. O teste de shutdown que apresentou timeout adicional passou em quatro execuções individuais registradas, e `tests/test_server_shutdown.py` passou 5/5 após o teste aceitar erros de socket no wake-up. RH-02B está validado no Windows; a homologação real em Alpine/Linux permanece pendente.
 
