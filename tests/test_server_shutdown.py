@@ -82,6 +82,7 @@ def test_serve_waits_for_active_handler_before_returning(monkeypatch) -> None:
 def test_inference_stream_holds_backend_lock_until_closed(monkeypatch) -> None:
     yielded = threading.Event()
     acquired = threading.Event()
+    waiter_started = threading.Event()
 
     def fake_stream(_prompt: str, _max_tokens: int):
         yield {"delta": "first", "done": False}
@@ -92,11 +93,13 @@ def test_inference_stream_holds_backend_lock_until_closed(monkeypatch) -> None:
     assert first["delta"] == "first"
 
     def wait_for_backend() -> None:
+        waiter_started.set()
         with server_module._inference_lock:
             acquired.set()
 
     waiter = threading.Thread(target=wait_for_backend)
     waiter.start()
+    assert waiter_started.wait(1)
     assert not acquired.wait(0.1)
     stream.close()
     assert acquired.wait(2)
@@ -145,11 +148,17 @@ def test_shutdown_waits_for_active_native_inference_and_is_idempotent(
     infer_thread.start()
     assert started.wait(2)
 
+    shutdown_started = threading.Event()
     shutdown_finished = threading.Event()
-    shutdown_thread = threading.Thread(
-        target=lambda: (server_module._shutdown(), shutdown_finished.set())
-    )
+
+    def shutdown_server() -> None:
+        shutdown_started.set()
+        server_module._shutdown()
+        shutdown_finished.set()
+
+    shutdown_thread = threading.Thread(target=shutdown_server)
     shutdown_thread.start()
+    assert shutdown_started.wait(1)
     assert not shutdown_finished.wait(0.1)
     assert native.shutdown_calls == 0
 
