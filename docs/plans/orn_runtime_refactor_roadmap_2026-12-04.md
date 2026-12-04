@@ -1,10 +1,10 @@
 # ORN — Roadmap consolidado da refatoração do Runtime
 
-**Versão:** 1.1 — RH-02 em execução  
+**Versão:** 1.2 — RH-02 em execução  
 **Data:** 2026-12-04  
 **Branch de referência:** `feat/runtime-ownership-stage-1-alpine`  
-**Último HEAD plenamente validado:** `ab68199b5ae131fd3f8cea6fe904ac0a18f02163`  
-**Estado atual:** trabalho RH-02 publicado na branch; testes novos aguardam validação local  
+**Último HEAD testado no Windows para RH-02A:** `d3f238c4f42dd53bbb3c490f67e238ab5a39148f`  
+**Estado atual:** RH-02A validado no Windows; integração Alpine/Linux e pendências restantes de RH-02 continuam abertas  
 **Plano de execução histórico:** [ORN Runtime Hardening Blitz](orn_runtime_hardening_blitz_2026-11-28.md)  
 **Decisões:** [ADR-001](../decisions/ADR-001-inference-facade.md), [ADR-002](../decisions/ADR-002-runtime-ownership.md), [ADR-003](../decisions/ADR-003-inference-config-contract.md)
 
@@ -43,8 +43,9 @@ As cinco etapas de ownership e migração da fronteira de inferência foram impl
 **Evidência mais recente fornecida pelo ambiente Windows / Python 3.12.4 (2026-12-04):**
 
 - Testes do servidor: `16 passed`.
-- Suíte completa: `217 collected, 202 passed, 15 failed`.
-- As 15 falhas são as mesmas registradas como baseline nas etapas anteriores; não foi observada regressão nova.
+- Testes direcionados de configuração: `66 passed`.
+- Suíte completa: `221 collected, 206 passed, 15 failed`.
+- As 15 falhas são exatamente as mesmas do baseline anterior (`217 collected, 202 passed, 15 failed`). Os quatro testes adicionais passaram; não foi observada regressão nova.
 
 A validação confirma os testes executados no Windows. Não equivale à homologação completa do runtime em Alpine/Linux nem a uma instalação limpa de release.
 
@@ -60,7 +61,7 @@ A ADR-003 deixou de ser apenas uma proposta. A branch contém:
 - uso da configuração direta apenas no modo direct ou no fallback do modo auto;
 - testes em `test_inference_config.py`, `test_inference_facade_config.py`, `test_native_backend_selection.py` e `test_kv_cache_options.py`.
 
-Esses testes passaram na suíte Windows mais recente. Ainda falta o gate de integração real em Alpine/Linux e a conclusão do diagnóstico de procedência para todos os valores relevantes. A persistência geral de `orn config` continua fora do contrato aprovado pela ADR-003.
+Os testes direcionados e a suíte completa foram executados no Windows/Python 3.12.4: 66/66 testes direcionados passaram; na suíte completa, 206/221 passaram e as 15 falhas permaneceram idênticas ao baseline anterior. Ainda falta o gate de integração real em Alpine/Linux e a conclusão do diagnóstico de procedência para todos os valores relevantes. A persistência geral de `orn config` continua fora do contrato aprovado pela ADR-003.
 
 ### 2.3 Dívida de testes conhecida
 
@@ -130,7 +131,7 @@ Web ---> ORNHandler ----------+         /         \
 - Caminho/alias explicitamente inválido retorna `configuration_valid=false` e `configuration_error`, sem esconder a causa; a criação da sessão continua rejeitando a seleção inválida.
 - Quando o alias possui metadados, o status pode exibir base/quantização e SHA-256 armazenado no cache local, marcado explicitamente como **não verificado**. O status não calcula hash nem carrega o modelo.
 - Foram adicionados testes em `tests/test_inference_facade_config.py` para precedência e procedência por ambiente/perfil, modelo ativo de catálogo, metadados e overrides explícitos.
-- A mudança de código e os testes foram publicados, mas ainda não foram executados no ambiente local do projeto. Não marcar este checkpoint como validado antes dos comandos de teste indicados abaixo.
+- A mudança de código e os testes foram executados no ambiente local Windows/Python 3.12.4. Os 66 testes direcionados passaram; a suíte completa terminou com 206/221 aprovados e as mesmas 15 falhas preexistentes do baseline. RH-02A está validado no Windows, sem regressões novas identificadas. Isso não substitui a integração real em Alpine/Linux.
 
 **Inventário observado de configuração:**
 - Modelo: `ORN_MODEL_PATH`, `ORN_MODEL_ALIAS`, alias ativo em `model_catalog`, caminho default da Bridge.
@@ -144,8 +145,7 @@ Web ---> ORNHandler ----------+         /         \
 - Seleção de backend `ORN_NATIVE_BACKEND` fica para RH-03, não deve ser confundida com configuração de modelo.
 
 **Pendências restantes:**
-- testar as mudanças novas no Windows e corrigir qualquer divergência real entre origem reportada e valor efetivo;
-- executar os testes de configuração no Alpine/QEMU;
+- executar os testes de configuração e a integração real no Alpine/QEMU;
 - decidir/documentar a semântica de caminhos relativos. O comportamento atual do catálogo usa caminhos relativos ao diretório de trabalho do processo; o status agora explicita essa base, mas não a altera;
 - tratar explicitamente alias ambiental/ativo inexistente, para que status/diagnóstico não oculte uma tentativa inválida ao cair no modelo default;
 - fechar o contrato de metadados locais e de verificação: status só informa hash armazenado; `model_catalog.verify_entry()` é que calcula e compara o arquivo;
@@ -153,11 +153,15 @@ Web ---> ORNHandler ----------+         /         \
 - separar claramente seleção persistente de modelo (`orn models use`) de overrides temporários (`InferenceConfig`);
 - decidir, em trabalho separado, se `orn config` ganhará persistência para opções além do modelo.
 
-**Validação local pendente:**
+**Validação Windows concluída (Python 3.12.4):**
 ```cmd
 python -m pytest tests/test_inference_config.py tests/test_inference_facade_config.py tests/test_kv_cache_options.py tests/test_native_backend_selection.py -q
+# 66 passed
+
 python -m pytest tests/ -q
+# 221 collected, 206 passed, 15 failed
 ```
+As 15 falhas foram comparadas ao baseline anterior e não houve alteração na lista de testes que falham. **Validação Alpine/QEMU pendente.**
 
 **Não fazer nesta etapa:** criar `orn_config.json`, duplicar o catálogo ou transmitir configuração local pelo protocolo TCP.
 
@@ -334,7 +338,7 @@ A triagem `RH-TRIAGE-01` pode ocorrer em paralelo, desde que cada correção ten
 - Manter `research/numpyless-llama-backend` isolada.
 - Fazer alterações pequenas, acompanhadas de testes que caracterizem o comportamento.
 - Rodar testes direcionados antes da suíte completa.
-- Comparar cada suíte completa com o baseline de 217 coletados / 202 aprovados / 15 falhas, atualizando esse baseline apenas após triagem documentada.
+- Comparar cada suíte completa com o baseline histórico de 217 coletados / 202 aprovados / 15 falhas e com a execução atual de 221 coletados / 206 aprovados / 15 falhas; exigir ausência de novas falhas até a triagem documentada alterar o baseline.
 - Não remover falhas preexistentes do teste apenas para obter aprovação.
 - Não criar abstrações de runtime redundantes.
 - Não alterar limites ou políticas do sandbox `code` para resolver problemas da inferência.
