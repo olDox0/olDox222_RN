@@ -1,6 +1,6 @@
 # RH-ADR-03 — Contrato público de configuração da inferência
 
-**Estado:** Implementada parcialmente; RH-02A (procedência/metadados) validado no Windows; integração Alpine/Linux e pendências restantes de RH-02 pendentes  
+**Estado:** Implementada parcialmente; RH-02A validado no Windows; RH-02B (seleção estrita de aliases) publicado e aguardando testes locais; integração Alpine/Linux pendente  
 **Data:** 2026-11-28  
 **Branch de referência:** `linux-alpine-sicdox-bridge`  
 **Branch da implementação registrada:** `feat/runtime-ownership-stage-1-alpine`  
@@ -316,4 +316,21 @@ Na branch `feat/runtime-ownership-stage-1-alpine` foi acrescentado:
 A implementação não calcula hash, não carrega o modelo e não altera o protocolo remoto. No Windows/Python 3.12.4, os testes direcionados passaram (66/66) e a suíte completa terminou com 206/221 aprovados; as 15 falhas são idênticas ao baseline anterior, sem regressões novas identificadas. Portanto, RH-02A está validado no Windows, mas ainda não homologado em Alpine/Linux.
 
 Permanecem para RH-02: definir o tratamento de alias ambiental inválido, permitir que status apresente configurações/modelos explicitamente inválidos sem mascarar a causa, documentar a resolução de caminhos relativos ao diretório de trabalho e decidir se o catálogo é local por instalação ou se haverá um template versionado. A pasta `data/` está excluída pelo `.gitignore`, embora o comentário de `model_catalog.py` descreva `data/model_catalog.json` como versionado; não se deve alterar essa política sem decisão explícita.
+
+## 9. RH-02B — Seleção estrita de aliases (2026-12-04)
+
+A implementação em `feat/runtime-ownership-stage-1-alpine` passou a tratar seleção explícita inválida como erro, em vez de continuar silenciosamente para outra fonte:
+
+- `ORN_MODEL_PATH` mantém a precedência e é preservado mesmo se o arquivo não existir; não deve ser substituído por alias.
+- `ORN_MODEL_ALIAS`, quando definido, precisa resolver para arquivo. Alias desconhecido, caminho ausente ou diretório gera `ValueError` com a origem e o alias.
+- `active_alias` do catálogo, quando definido, também precisa resolver para arquivo. Um alias obsoleto não volta ao modelo default.
+- A função genérica `resolve_alias()` não teve sua semântica alterada, pois também é utilizada por fluxos que não representam seleção de modelo GGUF.
+- `BridgeConfig` deixa de capturar e ocultar erros de seleção lançados pelo catálogo.
+- `_config_resolver` resolve e valida a seleção antes de construir a Bridge. Um parâmetro interno evita nova resolução automática, preservando a precedência do `InferenceConfig` explícito.
+- `InferenceFacade.status()` retorna configuração inválida, causa, alias e origem sem carregar o backend.
+- Um `InferenceConfig.model_path` ou `model_alias` válido continua prevalecendo sobre alias ambiental inválido.
+
+Foram acrescentados 11 testes para alias ambiental inválido sem fallback para alias ativo válido, alias ativo obsoleto, caminho explícito ausente, precedência de `ORN_MODEL_PATH`, alias ambiental válido e overrides de `InferenceConfig`, além do diagnóstico da facade.
+
+**Estado da validação:** alterações e testes publicados na branch, mas ainda não executados no ambiente Windows local. RH-02B não deve ser marcado como validado até a suíte direcionada e a suíte completa serem executadas e comparadas com o baseline RH-02A. A validação de integração real em Alpine/Linux permanece pendente.
 
