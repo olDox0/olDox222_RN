@@ -57,6 +57,14 @@ def _resolve_model_alias(alias: str, source: str) -> Path:
         )
 
     model_path = Path(resolved).expanduser()
+    if not model_path.exists():
+        raise ModelSelectionError(
+            f"{source} {alias!r} inválido: arquivo ausente: {model_path}",
+            alias=alias,
+            source=source,
+            path=model_path,
+            file_status="missing",
+        )
     if not model_path.is_file():
         raise ModelSelectionError(
             f"{source} {alias!r} inválido: caminho não é um arquivo: {model_path}",
