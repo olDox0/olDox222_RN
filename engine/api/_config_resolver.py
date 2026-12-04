@@ -175,10 +175,11 @@ def resolve_bridge_config_with_sources(
 ) -> tuple[BridgeConfig, dict[str, str], str | None]:
     """Resolve effective configuration and record the origin of public values.
 
-    Resolution order remains:
-    defaults/profile/environment/catalogue, followed by explicit public
-    InferenceConfig overrides. The returned sources describe the value that
-    actually won. Model checksums are deliberately not computed here.
+    Model selection order is explicit InferenceConfig, ORN_MODEL_PATH,
+    ORN_MODEL_ALIAS, catalogue active_alias, then the Bridge default. Other
+    fields retain environment/profile defaults with explicit InferenceConfig
+    overrides applied last. Returned sources describe the value that won.
+    Model checksums are deliberately not computed here.
     """
     model_path, model_source, model_alias = _resolve_model_selection(config)
     profile_override = config.memory_profile if config is not None else None
