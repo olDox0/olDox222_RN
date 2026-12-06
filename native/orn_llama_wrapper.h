@@ -7,6 +7,11 @@
   #define ORN_API
 #endif
 
+/* Troca de modelo em runtime (hot-reload).
+ * Libera o modelo atual e carrega um novo.
+ * KV cache e história são perdidos (aceitável para A/B testing). */
+ORN_API int orn_reload_model(const char* new_model_path, int n_ctx, int n_threads);
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -25,6 +30,19 @@ ORN_API int orn_infer(
 /* Callback chamado a cada peça de token gerada.
    Retorne 0 para continuar, qualquer outro valor para interromper. */
 typedef int (*orn_token_cb)(const char* piece, int n_bytes, void* user_data);
+
+int orn_reload_model(const char* new_model_path, int n_ctx, int n_threads)
+{
+    if (!new_model_path || !new_model_path[0]) return -10;
+
+    /* 1. Libera recursos atuais (se houver) */
+    if (g_ready) {
+        orn_free();
+    }
+
+    /* 2. Recarrega com novos parâmetros */
+    return orn_init(new_model_path, n_ctx, n_threads);
+}
 
 ORN_API int orn_infer_stream(
     const char*    prompt,

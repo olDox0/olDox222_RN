@@ -69,6 +69,10 @@ class NativeLLMBridge:
         # int orn_infer(const char* prompt, int max_tokens, char* output, int output_size)
         self.lib.orn_infer.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
         self.lib.orn_infer.restype = ctypes.c_int
+
+        # int orn_reload_model(const char*, int, int)
+        self.lib.orn_reload_model.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_int]
+        self.lib.orn_reload_model.restype = ctypes.c_int
         
         # Callback type: int callback(const char*, int, void*)
         self.CALLBACK_FUNC = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_void_p)
@@ -247,6 +251,32 @@ class NativeLLMBridge:
             None
         )
         self._active_callback = None  # ← liberar após uso
+        return rc
+
+    def reload_model(self, new_model_path: str, n_ctx: int | None = None, n_threads: int | None = None) -> int:
+        """Troca modelo em runtime (hot-reload). Retorna 0=OK, <0=erro."""
+        if not self.lib:
+            raise RuntimeError("DLL não carregada")
+        
+        # Assinar se ainda não assinado
+        if not hasattr(self.lib, 'orn_reload_model'):
+            self.lib.orn_reload_model.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_int]
+            self.lib.orn_reload_model.restype = ctypes.c_int
+        
+        ctx = n_ctx if n_ctx is not None else self.n_ctx
+        threads = n_threads if n_threads is not None else self.n_threads
+        
+        print(f"[LLM_BRIDGE] Hot-reload: {Path(new_model_path).name}")
+        rc = self.lib.orn_reload_model(str(new_model_path).encode('utf-8'), ctx, threads)
+        
+        if rc == 0:
+            self.model_path = str(new_model_path)
+            self.n_ctx = ctx
+            self.n_threads = threads
+            print(f"[LLM_BRIDGE] Modelo trocado (n_ctx={ctx}, n_threads={threads})")
+        else:
+            print(f"[LLM_BRIDGE] Hot-reload falhou: rc={rc}", file=sys.stderr)
+        
         return rc
     
     def __del__(self):

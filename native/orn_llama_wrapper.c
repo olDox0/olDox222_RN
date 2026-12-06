@@ -147,6 +147,13 @@ ORN_API int orn_save_kv(const char* path, const void* model_hash_16) {
     return 0;
 }
 
+ORN_API int orn_reload_model(const char* new_model_path, int n_ctx, int n_threads)
+{
+    if (!new_model_path) return -1;
+    orn_free();  // libera recursos atuais (seguro mesmo se não inicializado)
+    return orn_init(new_model_path, n_ctx, n_threads);
+}
+
 ORN_API int orn_load_kv(const char* path, const void* model_hash_16) {
     if (!path || !model_hash_16) return ORN_ERR_NULL_ARG;
     if (!g_ctx) return ORN_ERR_NOT_INIT;
@@ -407,6 +414,13 @@ int orn_infer(const char* prompt, int max_tokens, char* output, int output_size)
         g_history_len = n_tokens;
     }
     return out_pos;
+}
+
+int orn_reload_model(const char* new_model_path, int n_ctx, int n_threads)
+{
+    if (!new_model_path || !new_model_path[0]) return -10;
+    if (g_ready) orn_free();
+    return orn_init(new_model_path, n_ctx, n_threads);
 }
 
 int orn_infer_stream(const char* prompt, int max_tokens,

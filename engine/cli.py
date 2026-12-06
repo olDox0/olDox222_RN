@@ -302,11 +302,13 @@ def _run_think_stream(prompt: str, max_tokens: int) -> None:
               help="Enriquece prompt com contexto do acervo Consult (FTS5).")
 @click.option("--stream", is_flag=True, default=False,
               help="Streaming nativo de tokens em tempo real (via orn.dll).")
+@click.option("--model", "-m", default=None,
+              help="Alias do modelo (ex: qwen-7b). Usa catálogo se omitido.")
 def think(prompt: tuple[str, ...], context_file: str | None,
           raw: bool, tokens: int | None, direct: bool, consult: bool,
           search: str | None, search_code_only: bool, drawer_first: bool,
           drawer_only: bool, drawer_auto_save: bool, no_auto: bool, telemetry: bool,
-          stream: bool) -> None:
+          stream: bool, model) -> None:
     """Pergunta livre ao Qwen. Ex: orn think 'como faço X em Python?'"""
     import time
 
@@ -314,6 +316,18 @@ def think(prompt: tuple[str, ...], context_file: str | None,
 
     telemetry_enabled = telemetry or (os.environ.get("ORN_TELEMETRY", "") == "1")
     question = " ".join(prompt).strip()
+
+    # Resolução de alias de modelo
+    if model:
+        from engine.training.registry import ModelRegistry
+        reg = ModelRegistry()
+        entry = reg.get(model)
+        if entry is None:
+            raise click.ClickException(f"Modelo não encontrado: {model}")
+        if not entry.path.exists():
+            raise click.ClickException(f"Arquivo ausente: {entry.path}")
+        os.environ["ORN_MODEL_ALIAS"] = str(entry.path)
+        Display.info(f"Usando modelo: {entry.alias} ({entry.path.name})")
     
     # Milestone 4: fast-path streaming nativo (contorna Executive)
     if stream:
@@ -742,6 +756,7 @@ _SESSION_ALIASES = {
     "apply":      "/apply",      "diff":   "/diff",
     "undo":       "/undo",       "status": "/status",
     "clear":      "/clear",      "exit":   "/exit", "quit": "/exit",
+    "model":       "/model",
 }
 
 _SESSION_HELP = """
@@ -881,6 +896,58 @@ def session_cmd(initial_file):
             # ── Saída ──────────────────────────────────────
             if cmd in ("/exit", "/quit"):
                 break
+
+            # ── /model <alias> ────────────────────────────
+            if cmd.startswith("/model "):
+                alias = cmd[7:].strip()
+                if not alias:
+                    Display.warn("Use: /model <alias>")
+                    continue
+                
+                # Sub-comando: /model list
+                if alias == "list":
+                    from engine.training.registry import ModelRegistry
+                    reg = ModelRegistry()
+                    entries = reg.all()
+                    active = reg.active_alias()
+                    Display.section("MODEL LIST", f"{len(entries)} modelos — ativo: {active or '(nenhum)'}")
+                    for e in entries:
+                        marker = " ✓" if e.alias == active else "  "
+                        size = f"{e.size_mb:>7.1f} MB" if e.size_mb else "      ?"
+                        print(f"{marker} {e.alias:<22} {size}  {e.quant:<7}")
+                    continue
+                
+                # Resolve alias
+                from engine.training.registry import ModelRegistry
+                reg = ModelRegistry()
+                entry = reg.get(alias)
+                
+                if entry is None:
+                    Display.error(f"Alias não encontrado: {alias}")
+                    Display.info("Use /model list para ver disponíveis")
+                    continue
+                
+                if not entry.path.exists():
+                    Display.error(f"Arquivo ausente: {entry.path}")
+                    continue
+                
+                # Hot-reload no bridge se existir
+                if hasattr(ex, '_bridge_native') and ex._bridge_native is not None:
+                    try:
+                        rc = ex._bridge_native.reload_model(str(entry.path))
+                        if rc == 0:
+                            reg.set_active(alias)
+                            Display.success(f"Modelo ativo: {alias} ({entry.path.name})")
+                        else:
+                            Display.error(f"Falha no reload: rc={rc}")
+                    except Exception as e:
+                        Display.error(f"Erro: {e}")
+                else:
+                    # Bridge ainda não instanciado — só muda registro
+                    reg.set_active(alias)
+                    Display.success(f"Modelo ativo: {alias} (será carregado na próxima inferência)")
+                
+                continue
 
             # ── /think <prompt> [--stream] ──────────────────
             if cmd.startswith("/think "):
