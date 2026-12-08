@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Optional
 
 from engine.tools.qemu_sandbox import QemuSandbox, SandboxResult
+from engine.tools.qemu_ssh import qemu_user_netdev
 
 HOST = "127.0.0.1"
 PORT_CANDIDATES = [8373, 8374, 8375, 8376]
@@ -35,6 +36,16 @@ DISK_SIZE_MB = 512
 DEFAULT_QEMU_RAM_MB = 512
 MIN_QEMU_RAM_MB = 256
 MAX_QEMU_RAM_MB = 8192
+
+def _has_shell_prompt(buffer: bytes) -> bool:
+    """Reconhece prompts de shell administrativo Linux."""
+    return bool(
+        re.search(
+            rb"(?:^|\r?\n)[A-Za-z0-9_.-]+"
+            rb"(?:@[A-Za-z0-9_.-]+)?:[^\r\n]*#\s*$",
+            buffer,
+        )
+    )
 
 
 def _resolve_qemu_memory_mb(memory_mb: int | str | None = None) -> int:
@@ -376,7 +387,7 @@ class QemuDaemon:
             "-d", "guest_errors,cpu_reset",
             "-monitor", "none",
             "-display", "none",
-            "-netdev", "user,id=net0",
+            "-netdev", qemu_user_netdev(),
             "-device", "virtio-net-pci,netdev=net0",
             "-no-shutdown",
         ]
@@ -492,7 +503,7 @@ class QemuDaemon:
             try:
                 chunk = s.recv(4096)
             except socket.timeout:
-                if b"login:" in buffer.lower() and b"~#" not in buffer:
+                if b"login:" in buffer.lower() and not _has_shell_prompt(buffer):
                     try:
                         s.sendall(b"root\n")
                     except OSError:
@@ -507,7 +518,7 @@ class QemuDaemon:
             if not chunk:
                 break
             buffer += chunk
-            if b"~#" in buffer:
+            if _has_shell_prompt(buffer):
                 got_prompt = True
                 break
             if b"login:" in buffer.lower():
