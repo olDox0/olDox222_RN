@@ -1,28 +1,19 @@
-# ARQUIVO: engine/core/llm_bridge_native.py
+# engine/core/llm_bridge_native.py
 """
 LLM Bridge Nativo - Wrapper ctypes para orn.dll
 Substitui llama-cpp-python com zero dependências numpy
-
 Milestone 4: Streaming nativo via ctypes
 """
 import ctypes
 import os
 import sys
-import hashlib
-import json
 from pathlib import Path
 from typing import Optional, Callable
 
-_KV_ERR = {
-    -1: "ORN_ERR_NULL_ARG",     -2: "ORN_ERR_NOT_INIT",
-    -3: "ORN_ERR_BAD_MAGIC",    -4: "ORN_ERR_NCTX_OVERFLOW",
-    -5: "ORN_ERR_HASH_MISMATCH",-6: "ORN_ERR_CRC_MISMATCH",
-    -7: "ORN_ERR_SIZE_MISMATCH",-8: "ORN_ERR_IO",
-}
-
 class NativeLLMBridge:
     """Interface nativa para inferência via orn.dll"""
-    def __init__(self, model_path, cache_path=None, n_ctx=2048, n_threads=2):
+    
+    def __init__(self, model_path: str | Path, n_ctx: int = 2048, n_threads: int = 2):
         """
         Inicializa o bridge nativo
         
@@ -31,12 +22,11 @@ class NativeLLMBridge:
             n_ctx: Tamanho do contexto (default: 2048)
             n_threads: Número de threads (default: 2)
         """
-        self.model_path = str(model_path)  # normaliza Path → str
+        self.model_path = model_path
         self.n_ctx = n_ctx
         self.n_threads = n_threads
         self.lib = None
         self._initialized = False
-        self.cache_path: str | None = None
         
         # Carregar DLL
         dll_path = Path("native/orn.dll").resolve()
@@ -51,8 +41,8 @@ class NativeLLMBridge:
             if d.exists():
                 try:
                     os.add_dll_directory(str(d))
-                except Exception as e:
-                    print(e)
+                except Exception:
+                    pass
         
         # Carregar biblioteca
         try:
@@ -69,10 +59,6 @@ class NativeLLMBridge:
         # int orn_infer(const char* prompt, int max_tokens, char* output, int output_size)
         self.lib.orn_infer.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
         self.lib.orn_infer.restype = ctypes.c_int
-
-        # int orn_reload_model(const char*, int, int)
-        self.lib.orn_reload_model.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_int]
-        self.lib.orn_reload_model.restype = ctypes.c_int
         
         # Callback type: int callback(const char*, int, void*)
         self.CALLBACK_FUNC = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_void_p)
@@ -85,91 +71,18 @@ class NativeLLMBridge:
         self.lib.orn_free.argtypes = []
         self.lib.orn_free.restype = None
         
+        # int orn_reload_model(const char* new_model_path, int n_ctx, int n_threads)
+        self.lib.orn_reload_model.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_int]
+        self.lib.orn_reload_model.restype = ctypes.c_int
+        
         # Inicializar modelo
         print(f"[LLM_BRIDGE] Carregando modelo: {Path(model_path).name}")
-        rc = self.lib.orn_init(self.model_path.encode('utf-8'), n_ctx, n_threads)
+        rc = self.lib.orn_init(str(model_path).encode('utf-8'), n_ctx, n_threads)
         if rc != 0:
             raise RuntimeError(f"orn_init falhou com código {rc}")
         
         self._initialized = True
         print(f"[LLM_BRIDGE] Modelo carregado (n_ctx={n_ctx}, n_threads={n_threads})")
-
-        self._model_hash_16 = None
-        if cache_path:
-            self.load_cache(cache_path)
-
-    def _compute_model_hash_16(self) -> bytes:
-        """SHA256(model.gguf)[:16], cacheado em .doxoade/cache/model_hashes.json."""
-        if self._model_hash_16 is not None:
-            return self._model_hash_16
-        cache_file = Path.cwd() / ".doxoade" / "cache" / "model_hashes.json"
-        cache_file.parent.mkdir(parents=True, exist_ok=True)
-        cache = {}
-        if cache_file.exists():
-            try:
-                cache = json.loads(cache_file.read_text(encoding="utf-8"))
-            except Exception as e:
-                print(e)
-                cache = {}
-        key = str(Path(self.model_path).resolve())
-        stat = Path(self.model_path).stat()
-        entry = cache.get(key)
-        if entry and entry.get("mtime") == stat.st_mtime and entry.get("size") == stat.st_size:
-            self._model_hash_16 = bytes.fromhex(entry["hash16"])
-            return self._model_hash_16
-        h = hashlib.sha256()
-        with open(self.model_path, "rb") as f:
-            for chunk in iter(lambda: f.read(1 << 20), b""):
-                h.update(chunk)
-        h16 = h.digest()[:16]
-        cache[key] = {"mtime": stat.st_mtime, "size": stat.st_size, "hash16": h16.hex()}
-        cache_file.write_text(json.dumps(cache, indent=2), encoding="utf-8")
-        self._model_hash_16 = h16
-        return h16
-
-    def get_ctx(self):
-        self.lib.orn_get_ctx.restype = ctypes.c_void_p
-        return self.lib.orn_get_ctx()
-
-    def save_cache(self, path: str) -> int:
-        h = self._compute_model_hash_16()
-        rc = self.lib.orn_save_kv(str(path).encode("utf-8"), h)
-        if rc != 0:
-            raise RuntimeError(f"orn_save_kv falhou: rc={rc} ({_KV_ERR.get(rc,'?')})")
-        return rc
-
-    def load_cache(self, path: str) -> int:
-        if not Path(path).exists():
-            print(f"[ORN] cache não encontrado: {path}", file=sys.stderr)
-            return -8
-        h = self._compute_model_hash_16()
-        rc = self.lib.orn_load_kv(str(path).encode("utf-8"), h)
-        if rc != 0:
-            print(f"[ORN] load_cache falhou: rc={rc} ({_KV_ERR.get(rc,'?')})"
-                  " — seguindo com cache frio", file=sys.stderr)
-        return rc
-
-    def kv_info(self) -> dict | None:
-        # ABI explícita (fix n_ctx=0 — argtypes ausentes)
-        self.lib.orn_kv_info.argtypes = [
-            ctypes.POINTER(ctypes.c_int),
-            ctypes.POINTER(ctypes.c_ulonglong),
-            ctypes.c_void_p,
-        ]
-        self.lib.orn_kv_info.restype = ctypes.c_int
-        n_ctx  = ctypes.c_int(0)
-        size   = ctypes.c_ulonglong(0)
-        h_buf  = ctypes.create_string_buffer(16)
-        rc = self.lib.orn_kv_info(ctypes.byref(n_ctx),
-                                  ctypes.byref(size),
-                                  ctypes.cast(h_buf, ctypes.c_void_p))
-        if rc != 0:
-            return None
-        return {
-            "n_ctx": n_ctx.value,
-            "state_size": size.value,
-            "model_hash_16": bytes(h_buf.raw).hex(),
-        }
     
     def generate(self, prompt: str, max_tokens: int = 128) -> str:
         """
@@ -242,38 +155,48 @@ class NativeLLMBridge:
         
         # Criar callback C
         cb = self.CALLBACK_FUNC(c_callback)
-        self._active_callback = cb  # ← manter referência viva!
         
+        # Chamar função de streaming
         rc = self.lib.orn_infer_stream(
             prompt.encode('utf-8'),
             max_tokens,
             cb,
-            None
+            None  # user_data
         )
-        self._active_callback = None  # ← liberar após uso
+        
         return rc
-
-    def reload_model(self, new_model_path: str, n_ctx: int | None = None, n_threads: int | None = None) -> int:
-        """Troca modelo em runtime (hot-reload). Retorna 0=OK, <0=erro."""
+    
+    def reload_model(self, new_model_path: str | Path, n_ctx: int = None, n_threads: int = None) -> int:
+        """
+        Troca modelo em runtime (hot-reload)
+        
+        Libera o modelo atual e carrega um novo. KV cache é perdido.
+        
+        Args:
+            new_model_path: Caminho para o novo modelo GGUF
+            n_ctx: Tamanho do contexto (default: mantém atual)
+            n_threads: Número de threads (default: mantém atual)
+        
+        Returns:
+            0 em sucesso, <0 em erro
+        """
         if not self.lib:
             raise RuntimeError("DLL não carregada")
         
-        # Assinar se ainda não assinado
-        if not hasattr(self.lib, 'orn_reload_model'):
-            self.lib.orn_reload_model.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_int]
-            self.lib.orn_reload_model.restype = ctypes.c_int
-        
-        ctx = n_ctx if n_ctx is not None else self.n_ctx
-        threads = n_threads if n_threads is not None else self.n_threads
+        # Usar parâmetros atuais se não fornecidos
+        if n_ctx is None:
+            n_ctx = self.n_ctx
+        if n_threads is None:
+            n_threads = self.n_threads
         
         print(f"[LLM_BRIDGE] Hot-reload: {Path(new_model_path).name}")
-        rc = self.lib.orn_reload_model(str(new_model_path).encode('utf-8'), ctx, threads)
+        rc = self.lib.orn_reload_model(str(new_model_path).encode('utf-8'), n_ctx, n_threads)
         
         if rc == 0:
             self.model_path = str(new_model_path)
-            self.n_ctx = ctx
-            self.n_threads = threads
-            print(f"[LLM_BRIDGE] Modelo trocado (n_ctx={ctx}, n_threads={threads})")
+            self.n_ctx = n_ctx
+            self.n_threads = n_threads
+            print(f"[LLM_BRIDGE] Modelo trocado (n_ctx={n_ctx}, n_threads={n_threads})")
         else:
             print(f"[LLM_BRIDGE] Hot-reload falhou: rc={rc}", file=sys.stderr)
         
@@ -285,5 +208,5 @@ class NativeLLMBridge:
             try:
                 self.lib.orn_free()
                 self._initialized = False
-            except Exception as e:
-                print(e)
+            except Exception:
+                pass
