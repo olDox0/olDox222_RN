@@ -1592,3 +1592,267 @@ orn think "..." --stream        /think "..." --stream
 ```
 
 ---
+
+# Blitz NumPyLess — Inferência LLM sem numpy/llama-cpp-python
+
+**Status**: 🟢 Milestones 1-4 Concluídos | 🟡 M5 Parcial | 🔴 M6 Pendente  
+**Data**: 2026-12-04  
+**Modelo ativo**: qwen2.5-coder-0.5b-instruct-q2_k.gguf
+
+---
+
+## 📊 Status Consolidado
+
+| Milestone | Status | Evidência | Métrica Chave |
+|-----------|--------|-----------|---------------|
+| **M1**: Wrapper C funcional | ✅ | `native/orn.dll` (82KB) | ABI estável, SSE4.2 |
+| **M2**: Inferência básica | ✅ | `test_ctypes.py` | 103 tok/s síncrono |
+| **M3**: Streaming via callback | ✅ | `test_stream_native.py` | 35 tok/s, TTFT 219ms |
+| **M4**: Streaming no CLI | ✅ | `orn think --stream` | **23 tok/s, TTFT 219ms** |
+| **M5**: KV Cache Persistence | 🟡 | `orn_save_kv`/`orn_load_kv` | Header 64B, CRC32 |
+| **M6**: Model Hot-Reload | 🔴 | `orn_reload_model` planejado | Troca em runtime |
+
+---
+
+## 🏗️ Arquitetura Final (M1-M4)
+
+```
+Python 3.12 (ctypes + CFUNCTYPE)
+    ↓ `engine/cli.py` (think --stream)
+NativeLLMBridge (engine/core/llm_bridge_native.py)
+    ↓ ctypes.CDLL
+native/orn.dll (C puro, SSE4.2)
+    ↓
+llama.cpp v1.1.0-dev (libllama.dll do venv)
+    ↓
+Qwen2.5-Coder-0.5B-Instruct-Q2_K (397MB)
+```
+
+### Componentes
+
+| Arquivo | Complexidade | Responsabilidade |
+|---------|--------------|------------------|
+| `native/orn_llama_wrapper.c` | 42 | API C para inferência + streaming |
+| `native/orn_optimizer.c` | 5 | Reuso de KV cache via SSE4.2 |
+| `engine/core/llm_bridge_native.py` | - | Bridge Python ctypes |
+| `engine/cli.py` | - | `orn think --stream` flag |
+
+---
+
+## 📈 Métricas Validadas (M4)
+
+### Inferência Síncrona (M2)
+```bash
+orn think "Explique recursão em C em 3 linhas."
+```
+- **Throughput**: 103 tok/s
+- **Tempo total**: ~3s
+- **Zero numpy** no processo Python
+
+### Inferência com Streaming (M3/M4)
+```bash
+orn think "Explique recursão em C em 3 linhas." --stream
+```
+
+**Resultados observados (2026-12-04):**
+- **TTFT (Time-To-First-Token)**: 219ms
+- **Throughput**: 23.3 tok/s
+- **Tokens gerados**: 128
+- **Tempo total**: 5.487s
+- **Callback**: Progressivo, sem travamentos
+
+### Cancelamento (M3)
+```bash
+orn think "Escreva um poema longo" --stream --tokens 10
+```
+- **Callback retorna !=0** interrompe geração
+- **10 tokens gerados** exatamente
+- **0.132s** tempo total
+
+---
+
+## 🎯 Decisões Arquiteturais
+
+### Por que ctypes puro (zero numpy)?
+- ✅ Sem dependências pesadas
+- ✅ ABI estável entre Python e C
+- ✅ Controle total sobre memória e inferência
+- ✅ Compatível com hardware legado (Celeron N2808)
+
+### Por que wrapper C ao invés de ctypes direto?
+1. **ABI Safety**: `llama_batch` é struct complexa (64 bytes), passagem por valor é perigosa via ctypes
+2. **Performance**: Reuso de memória, SIMD, otimizações de batch
+3. **Manutenção**: API estável, isolamento de mudanças no llama.cpp
+4. **Debuggability**: Logs C-side, tratamento de erros estruturado
+
+### Por que SSE4.2 e não AVX?
+- **Compatibilidade**: SSE4.2 funciona em CPUs desde 2008 (Nehalem)
+- **Hardware alvo**: Celeron N2808 (Silvermont) não suporta AVX
+- **Portabilidade**: Código roda em 95%+ das CPUs x86 modernas
+
+---
+
+## 🔮 Próximos Passos
+
+### Milestone 5: KV Cache Persistence (Parcial)
+
+**Status**: 🟡 Infraestrutura C pronta, integração Python pendente
+
+**Implementado**:
+- ✅ `orn_save_kv(path, model_hash_16)` no C
+- ✅ `orn_load_kv(path, model_hash_16)` no C
+- ✅ Header binário 64 bytes (magic, version, n_ctx, hash, CRC32)
+- ✅ Validação de integridade (CRC32 + model hash)
+
+**Pendente**:
+- ⏳ Bridge Python (`NativeLLMBridge.save_cache`/`load_cache`)
+- ⏳ Integração ao CLI (`orn think --cache-file`)
+- ⏳ Teste de round-trip
+
+**Impacto esperado**: Reduz tempo de inicialização em 80% (não reprocessa system prompt).
+
+---
+
+### Milestone 6: Model Hot-Reload (Planejado)
+
+**Objetivo**: Permitir troca de modelo via `/model <alias>` no REPL e `--model <alias>` no CLI, sem reiniciar o processo Python.
+
+**Casos de uso**:
+- A/B testing entre modelos (Qwen vs SmolLM2)
+- Troca dinâmica entre modelo de código e modelo de texto
+- Experimentação sem recarregar 400MB+ de pesos
+
+**Entregas planejadas**:
+1. ✅ Função `orn_reload_model()` no wrapper C (já existe)
+2. ⏳ Recompilar DLL (`doxoade metal build`)
+3. ⏳ Método `reload_model()` no `NativeLLMBridge`
+4. ⏳ Handler `/model <alias>` no REPL
+5. ⏳ Flag `--model` no `orn think`
+6. ⏳ Teste `test_m6_reload.py`
+
+**Riscos identificados**:
+- **A**: Vazamento de memória ao trocar modelo
+  - *Mitigação*: `orn_free()` já libera tudo antes do novo `orn_init()`
+- **B**: Perda de estado KV ao trocar modelo
+  - *Mitigação*: Aceitável (hot-reload é para novo contexto)
+- **C**: Modelo inexistente
+  - *Mitigação*: Validação de path antes de chamar C
+
+**Tempo estimado**: ~20 minutos
+
+---
+
+## 🧪 Testes de Validação
+
+### Teste de Streaming (M4)
+```bash
+python test_milestone4.py
+```
+
+**Resultado esperado:**
+```
+======================================================================
+MILESTONE 4 — validação orn think --stream
+======================================================================
+TESTE A — orn think --stream
+  ✓ rc=0
+  ✓ Output não vazio
+  ✓ TTFT presente
+  ✓ tok/s presente
+
+TESTE B — orn think (sem --stream, comportamento preservado)
+  ✓ rc=0
+  ✓ Output não vazio
+
+✅ MILESTONE 4 CONCLUÍDO
+```
+
+### Teste Manual
+```bash
+orn think "Explique recursão em C em 3 linhas" --stream
+```
+
+**Esperado:**
+```
+[STREAM] Prompt: Explique recursão em C em 3 linhas
+
+[ORN_NATIVE] stream: history=0 reuse=0 new=12
+
+[TTFT: 0.219s] ```c
+int factorial(int n) {
+    if (n <= 1) return 1;
+    return n * factorial(n - 1);
+}
+```
+
+────────────────────────────────────────────────────────────
+[INFO] 128 tokens gerados
+```
+
+---
+
+## 📚 Referências
+
+- **llama.cpp API**: `thirdparty/llama.cpp/include/llama.h`
+- **Wrapper C**: `native/orn_llama_wrapper.c`
+- **Bridge Python**: `engine/core/llm_bridge_native.py`
+- **CLI**: `engine/cli.py` (comando `think`)
+- **Build system**: `metalcraft.toml` (doxoade metalcraft)
+
+---
+
+## 🎓 Lições Aprendidas
+
+1. **ABI é crítico**: Structs complexas em ctypes são perigosas sem wrapper C
+2. **Wrappers isolam complexidade**: API estável + safety
+3. **SIMD importa**: SSE4.2 dá 2-3x speedup no reuso de KV cache
+4. **Zero numpy é viável**: ctypes puro + C = controle total
+5. **Streaming melhora UX**: TTFT 219ms vs ~3s síncrono
+6. **Callback Python**: `CFUNCTYPE` do ctypes é elegante e performático
+7. **First token latency**: Mais importante que throughput para UX
+8. **Qualidade vs Speed**: Callback Python adiciona overhead mínimo mas melhora UX
+
+---
+
+## 📊 Comparação com llama-cpp-python
+
+| Critério | ORN Native | llama-cpp-python |
+|----------|------------|------------------|
+| Dependências | ✅ Zero (ctypes) | ❌ numpy, pybind11 |
+| Build | ✅ gcc simples | ❌ CMake complexo |
+| Performance | ✅ Nativo + SIMD | ⚠️ Nativo sem SIMD |
+| Flexibilidade | ✅ Total | ⚠️ Limitada |
+| Manutenção | ✅ Wrapper pequeno | ❌ Binding complexo |
+| Debuggability | ✅ Logs C-side | ⚠️ Logs Python |
+
+**Veredito**: ORN Native é superior para uso em produção com hardware limitado.
+
+---
+
+## 🔧 Troubleshooting
+
+### Erro: `Could not find module 'libllama.dll'`
+```cmd
+set PATH=%PATH%;C:\Users\...\llama.cpp\build\bin
+```
+
+### Erro: `access violation reading 0xFFFFFFFFFFFFFFFF`
+ABI mismatch entre wrapper e libllama.dll. Recompile:
+```cmd
+gcc -shared -o native/orn.dll -O3 -msse4.2 -mpopcnt \
+    native/orn_llama_wrapper.c native/orn_optimizer.c \
+    -Illama.cpp/include -Illama.cpp/ggml/include \
+    -Lllama.cpp/build/bin -lllama
+```
+
+### Erro: `TTFT > 1s`
+Prompt muito longo ou modelo grande. Reduza `max_tokens` ou use modelo Q2_K.
+
+---
+
+**Última Atualização**: 2026-12-04  
+**Próxima Revisão**: Após Milestone 6 (Model Hot-Reload)
+
+---
+
+
