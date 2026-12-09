@@ -1855,4 +1855,152 @@ Prompt muito longo ou modelo grande. Reduza `max_tokens` ou use modelo Q2_K.
 
 ---
 
+# Blitz NumPyLess — Inferência nativa via ctypes (zero numpy)
 
+**Status**: M1–M6 concluídos + integração CLI/REPL validada
+**Atualização**: 2026-12-09
+**Branch**: research/numpyless-llama-backend
+**Commits**: 2e8fb9a (recover) -> 657e248 (feat M5/M6) -> f24b984 (chore)
+
+---
+
+## Status
+
+| Marco | Estado | Evidência |
+|---|---|---|
+| M1 wrapper C | OK | orn.dll, SSE4.2, ABI estável |
+| M2 inferência síncrona | OK | orn_infer |
+| M3 streaming callback | OK | orn_infer_stream + CFUNCTYPE |
+| M4 streaming CLI | PARCIAL | flag --stream sumiu de think.params (regressão) |
+| M5 KV cache | OK | save/load + CRC32 + hash guards |
+| M6 hot-reload | OK | orn_reload_model + reset de estado |
+| A cache-file CLI | OK | orn think --cache-file |
+| B /model + /think REPL | OK | reload real, isolamento cross-model |
+
+---
+
+## Métricas validadas (2026-12-09)
+
+### M5 — persistência e integridade (test_m5_full.py)
+
+| Verificação | Resultado |
+|---|---|
+| Estado serializado | 345.113 bytes |
+| Reuso após load | history=12 reuse=11 new=1 |
+| Modelo errado | rc=-5 HASH_MISMATCH |
+| Arquivo corrompido | rc=-6 CRC_MISMATCH |
+| Reload invalida hash | _model_hash_16 = None |
+
+### M6 — hot-reload (test_m6_reload.py)
+
+| Etapa | Tempo |
+|---|---|
+| init SmolLM2 (84 MB) | 0.495s |
+| reload -> Qwen (396 MB) | 0.955s |
+| inferência pós-reload | 1.471s |
+| reload -> SmolLM2 | rc=0 |
+
+### M6 — isolamento cross-model (test_m6_cross_model.py)
+
+Mesmo prompt através de modelos diferentes: history=0 reuse=0 new=12
+em ambos. g_last_hash zerado após reload. Sem contaminação.
+
+### A — cache-file no CLI (test_a_cache_cli.py)
+
+| Métrica | Frio | Quente |
+|---|---|---|
+| infer | 16.735s | 0.682s (-96%) |
+| KV em disco | 14.972 KB | 14.972 KB |
+
+Prefixo estável via --file: [CTX-BEGIN] ... [CTX-END] + [TASK].
+Sem prefixo comum o reuso é zero — o cache só vale com contexto repetido.
+
+### B — REPL (test_b_repl_model.py)
+
+/model + /think --stream: TTFT 0.033s, 32.5 tok/s, 128 tokens em 3.935s.
+Duas inferências com history=0 reuse=0 (isolamento correto pós-reload).
+
+---
+
+## Arquitetura
+
+```
+orn think --cache-file        REPL /think --stream
+        |                              |
+   _run_think_cache            session_cmd._native_bridge
+        |                              |
+        +------ NativeLLMBridge -------+
+                       |  ctypes
+                  native/orn.dll
+                       |
+                  libllama.dll
+```
+
+Dois caminhos nativos distintos no projeto:
+- NativeLLMBridge (engine/core/llm_bridge_native.py) — blitz, ctypes direto
+- NativeBackend (engine/core/native_backend.py) — usado pelo SiCDoxBridge
+
+---
+
+## Bugs corrigidos nesta sessão
+
+| Bug | Causa | Fix |
+|---|---|---|
+| GGML_ASSERT logits != nullptr | full-prefix reuse (new=0) não roda decode | if (n_past >= n_tokens) n_past = n_tokens - 1 |
+| Contaminação cross-model | orn_free não zerava g_history_len/g_last_hash | reset no orn_free |
+| orn_reload_model não exportado | duplicata no .c + header sem declaração | recover de 794d8326 + header reescrito |
+| Wrapper não compilava | versão simplificada com API inexistente | recover determinístico por scoring de candidatos |
+
+---
+
+## Lições de processo
+
+1. **Entry point**: python -m engine.cli é NO-OP (rc=0, output vazio).
+   O entry real é python -m engine. Quatro testes deram falso negativo por isso.
+2. **rc=0 não é evidência.** Output vazio tem de ser falha. Todo teste começa
+   com --self-test que prova que o alvo responde.
+3. **Medir o que o modo emite.** reuse= só aparece em orn_infer_stream.
+   Testar modo síncrono procurando reuse= gera falha espúria.
+4. **Nunca reescrever .c inteiro por string replace.** Patch cirúrgico com
+   âncora + asserção de contagem, ou restore de git/bak.
+5. **git HEAD pode estar corrompido.** A versão boa era 794d8326, dois commits
+   atrás. Recover por scoring de candidatos (API válida + features) resolveu.
+6. **Build com saída ao vivo.** capture_output=True esconde o erro do gcc.
+7. **Sem truncar output de falha.** O contexto inteiro importa.
+
+---
+
+## Debts abertos
+
+| Item | Impacto |
+|---|---|
+| ChatML ausente no caminho nativo | prompt cru -> degeneração em prompts curtos |
+| --stream sumiu de think.params | regressão M4; --cache-file não faz streaming |
+| Blob de 15 MB no histórico git | só incomoda se o repo crescer |
+| --force duplicado (doxoade/cli.py:393) | warning, projeto separado |
+
+---
+
+## Comandos de validação
+
+```
+python test_m5_full.py
+python test_m6_reload.py
+python test_m6_cross_model.py
+python test_a_cache_cli.py --self-test
+python test_a_cache_cli.py
+python test_b_repl_model.py --self-test
+python test_b_repl_model.py
+```
+
+Todos usam python -m engine como entry. Falha imprime output integral.
+
+---
+
+## Próximo
+
+ChatML no NativeLLMBridge: envolver prompt em
+<|im_start|>user ... <|im_end|> <|im_start|>assistant
+para o Qwen-Instruct receber o template que espera.
+
+---  
