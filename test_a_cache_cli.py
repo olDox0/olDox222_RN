@@ -27,7 +27,7 @@ def _self_test() -> int:
     return 0 if ok else 1
 
 
-def run(q, flag):
+def _run_cli(q, flag):
     r = subprocess.run(
         [sys.executable, "-m", "engine", "think", q,
          flag, str(CTX), "--cache-file", str(KV), "--tokens", "16"],
@@ -59,10 +59,10 @@ def main() -> int:
     KV.unlink(missing_ok=True)
 
     print("\n[1] cache FRIO")
-    a = run("o que faz a funcao fn_0?", flag)
+    a = _run_cli("o que faz a funcao fn_0?", flag)
     print({k: v for k, v in a.items() if k != "out"})
     print("\n[2] cache QUENTE — mesmo contexto, pergunta diferente")
-    b = run("o que faz a funcao fn_7?", flag)
+    b = _run_cli("o que faz a funcao fn_7?", flag)
     print({k: v for k, v in b.items() if k != "out"})
 
     checks = [

@@ -154,3 +154,6 @@ tests/**/*.pyc
 native/_recover_*/
 native/_fullreuse_*/
 native/_reloadstate_*/
+*.kv
+test_a_ctx.py
+engine/_cacheflag_*/
