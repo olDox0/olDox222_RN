@@ -162,11 +162,22 @@ def process_result(result, **kwargs):
               help="Ativa telemetria detalhada para modo direto (grava telemetry/direct_runtime.jsonl).")
 @click.option("--consult", is_flag=True, default=False,
               help="Enriquece prompt com contexto do acervo Consult (FTS5).")
+@click.option("--cache-file", type=click.Path(), default=None,
+              help="KV cache persistente (M5). Ativa fast-path nativo; use com --file para reuso de prefixo.")
 def think(prompt: tuple[str, ...], context_file: str | None,
           raw: bool, tokens: int | None, direct: bool, consult: bool,
           search: str | None, search_code_only: bool, drawer_first: bool,
-          drawer_only: bool, drawer_auto_save: bool, no_auto: bool, telemetry: bool) -> None:
+          drawer_only: bool, drawer_auto_save: bool, no_auto: bool, telemetry: bool, cache_file: str | None = None) -> None:
     """Pergunta livre ao Qwen. Ex: orn think 'como faço X em Python?'"""
+
+    # M5: fast-path com KV cache persistente (bypassa Executive)
+    if cache_file:
+        _run_think_cache(
+            " ".join(prompt).strip(), cache_file, context_file, tokens,
+            False, None,
+        )
+        return
+
     import time
 
     from engine.telemetry.runtime import record_direct
@@ -467,6 +478,123 @@ def think(prompt: tuple[str, ...], context_file: str | None,
             Display.info("Telemetria gravada: telemetry/direct_runtime.jsonl")
         except Exception as _te:
             Display.warn(f"Telemetria falhou: {_te}")
+
+def _cache_model_path(model_alias):
+    """Resolve GGUF: alias/path explícito > ORN_MODEL_ALIAS > ativo > default."""
+    from engine.training.registry import ModelRegistry
+    reg = ModelRegistry()
+    if model_alias:
+        entry = reg.get(model_alias)
+        if entry is not None:
+            return entry.path
+        p = Path(model_alias)
+        if p.exists():
+            return p
+        raise click.ClickException(f"modelo não encontrado: {model_alias}")
+    env = (os.environ.get("ORN_MODEL_ALIAS") or "").strip()
+    if env:
+        p = Path(env)
+        if p.exists():
+            return p
+        entry = reg.get(env)
+        if entry is not None:
+            return entry.path
+    active = reg.active_alias()
+    if active:
+        entry = reg.get(active)
+        if entry is not None and entry.path.exists():
+            return entry.path
+    return Path("models/sicdox/qwen2.5-coder-0.5b-instruct-q2_k.gguf")
+
+
+def _cache_prompt(question, context_file):
+    """Prefixo estável (contexto) + tarefa variável = reuso de KV real."""
+    if not context_file:
+        return question
+    try:
+        ctx = Path(context_file).read_text(encoding="utf-8", errors="replace")[:3000]
+    except OSError:
+        return question
+    return f"[CTX-BEGIN]\nscope: {context_file}\n{ctx}\n[CTX-END]\n\n[TASK]\n{question}"
+
+
+def _run_think_cache(question, cache_file, context_file, tokens, stream, model_alias):
+    """M5: carrega KV -> infere -> salva KV. Reuso vem do prefixo comum."""
+    import time
+    from engine.core.llm_bridge_native import NativeLLMBridge
+    from engine.core.executive import _adaptive_max_tokens
+
+    model_path = _cache_model_path(model_alias)
+    if not model_path.exists():
+        raise click.ClickException(f"arquivo ausente: {model_path}")
+
+    max_tokens = tokens or _adaptive_max_tokens(question)
+    kv = Path(cache_file)
+    if str(kv.parent) not in ("", "."):
+        kv.parent.mkdir(parents=True, exist_ok=True)
+    prompt = _cache_prompt(question, context_file)
+
+    Display.banner()
+    Display.thinking(question)
+    Display.separator()
+
+    t0 = time.perf_counter()
+    bridge = NativeLLMBridge(str(model_path))
+    t_load = time.perf_counter() - t0
+
+    had = kv.exists()
+    tk = time.perf_counter()
+    rc = bridge.load_cache(str(kv)) if had else -8
+    t_kv = (time.perf_counter() - tk) * 1000
+    if had and rc == 0:
+        Display.success(f"[KV] carregado {kv.stat().st_size/1024:.0f} KB em {t_kv:.0f}ms")
+    elif had:
+        Display.warn(f"[KV] inválido (rc={rc}) — seguindo com cache frio")
+    else:
+        Display.info("[KV] sem cache anterior — primeiro uso")
+
+    st = {"n": 0, "first": None, "chars": 0}
+    t_inf = time.perf_counter()
+    if stream:
+        def on_piece(piece):
+            if st["first"] is None:
+                st["first"] = time.perf_counter()
+                print(f"\n[TTFT: {st['first']-t_inf:.3f}s] ", end="", flush=True)
+            print(piece, end="", flush=True)
+            st["n"] += 1
+            return 0
+        try:
+            bridge.generate_stream(prompt, max_tokens=max_tokens, callback=on_piece)
+        except KeyboardInterrupt:
+            print()
+            Display.warn("interrompido")
+        print()
+    else:
+        try:
+            out = bridge.generate(prompt, max_tokens=max_tokens)
+            st["chars"] = len(out)
+            print(out)
+        except KeyboardInterrupt:
+            Display.warn("interrompido")
+    t_inf = time.perf_counter() - t_inf
+
+    Display.separator()
+    try:
+        bridge.save_cache(str(kv))
+        Display.success(f"[KV] salvo: {kv} ({kv.stat().st_size/1024:.0f} KB)")
+    except Exception as exc:
+        Display.warn(f"[KV] save falhou: {exc}")
+
+    parts = [f"model_load {t_load:.3f}s", f"infer {t_inf:.3f}s"]
+    if st["first"] is not None:
+        ttft = st["first"] - (time.perf_counter() - t_inf)
+        parts += [f"TTFT {ttft:.3f}s", f"{st['n']} tokens"]
+        if t_inf > 0:
+            parts.append(f"{st['n']/t_inf:.1f} tok/s")
+    elif st["chars"]:
+        parts.append(f"{st['chars']} chars")
+    Display.info(" | ".join(parts))
+
 
 def _should_auto_search(question: str) -> bool:
     q = (question or "").strip()

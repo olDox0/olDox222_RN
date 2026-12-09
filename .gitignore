@@ -151,3 +151,6 @@ __pycache__/
 !tests/**
 tests/**/__pycache__/
 tests/**/*.pyc
+native/_recover_*/
+native/_fullreuse_*/
+native/_reloadstate_*/

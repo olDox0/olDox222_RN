@@ -260,6 +260,10 @@ void orn_free(void)
     g_vocab = NULL;
     g_ready = 0;
 
+    /* M6: estado e por-modelo — nao vazar entre reloads */
+    g_history_len = 0;
+    g_n_ctx = 0;
+    memset(g_last_hash, 0, sizeof(g_last_hash));
     llama_backend_free();
 }
 
@@ -347,6 +351,7 @@ int orn_infer(const char* prompt, int max_tokens, char* output, int output_size)
         g_history_tokens, g_history_len, prompt_tokens, n_tokens
     );
     int n_past = reuse.reused_tokens;
+    if (n_past >= n_tokens) n_past = n_tokens - 1;  /* full reuse: re-decode p/ gerar logits */
 
     // Descarta tokens antigos a partir de n_past
     llama_memory_t mem = llama_get_memory(g_ctx);
@@ -440,6 +445,7 @@ int orn_infer_stream(const char* prompt, int max_tokens,
 
     /* Reutiliza o prefixo comum e remove o restante do KV cache. */
     int n_past = reuse.reused_tokens;
+    if (n_past >= n_tokens) n_past = n_tokens - 1;  /* full reuse: re-decode p/ gerar logits */
 
     llama_memory_t mem = llama_get_memory(g_ctx);
 
