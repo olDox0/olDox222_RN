@@ -537,7 +537,12 @@ class SiCDoxExecutive:
             
             # 2. Chama o CodeAssembler (Dédalo)
             # Ele fará as idas e vindas com o modelo para gerar e validar o esqueleto
-            assembly_result = assembler.assemble(payload)
+            lang = str(context.get("lang", "python")).lower()
+
+            assembly_result = assembler.assemble(
+                payload,
+                lang=lang,
+            )
             
             if not assembly_result["success"]:
                 return GoalResult(

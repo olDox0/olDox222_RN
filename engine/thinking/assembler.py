@@ -26,6 +26,7 @@ from __future__ import annotations
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -33,61 +34,81 @@ if TYPE_CHECKING:
     from engine.core.llm_bridge import SiCDoxBridge
 
 
-# ---------------------------------------------------------------------------
-# Prompts de geração e correção
-# ---------------------------------------------------------------------------
-
-_PROMPT_GERAR = """\
+_PROMPT_PYTHON = """\
 [TASK] Escreva código Python correto e funcional para: {task}
 Plano de execução em partes:
 {parts_plan}
 
 Regras:
-- Apenas código Python válido, sem texto explicativo antes do bloco.
+- Apenas código Python válido.
 - Envolva o código em [code-begin] ... [code-end].
-- Sem imports desnecessários. Sem eval/exec. Sem bare except.
+- Sem eval/exec ou bare except.
 - Type hints obrigatórios em funções públicas.
 """
 
-_PROMPT_FIX = """\
+_PROMPT_C = """\
+[TASK] Escreva um programa completo em C11 para: {task}
+
+Plano de execução:
+{parts_plan}
+
+Regras obrigatórias:
+- Produza um programa C11 completo, compilável e executável.
+- Inclua main() para testar a implementação.
+- Se a tarefa pedir uma função, implemente-a e teste-a em main().
+- Verifique erros, limites e entradas inválidas relevantes.
+- Evite comportamento indefinido e vazamentos de memória.
+- Retorne somente código C entre [code-begin] e [code-end].
+"""
+
+_PROMPT_FIX_PYTHON = """\
 [TASK] Corrija o código Python abaixo.
 
 Tarefa original: {task}
-Plano de execução em partes:
-{parts_plan}
-
-Esqueleto atual (resumo):
+Esqueleto:
 {skeleton}
 
-Erros encontrados:
+Erros:
+{errors}
+
+Retorne somente código Python entre [code-begin] e [code-end].
+"""
+
+_PROMPT_FIX_C = """\
+[TASK] Corrija o programa C11 abaixo.
+
+Tarefa original: {task}
+
+Código atual:
+{skeleton}
+
+Erros de compilação ou execução:
 {errors}
 
 Regras:
-- Corrija TODOS os erros listados.
-- Envolva o código corrigido em [code-begin] ... [code-end].
-- Sem texto explicativo — apenas o código.
+- Preserve os requisitos originais.
+- Corrija todos os problemas relatados.
+- Mantenha um programa completo com main().
+- Retorne somente código C entre [code-begin] e [code-end].
 """
 
-# ---------------------------------------------------------------------------
-# Limite de execução isolada
-# ---------------------------------------------------------------------------
-_RUN_TIMEOUT: int = 8   # segundos — conservador para N2808
-_ASSEMBLER_MAX_TOKENS: int = 640
+_RUN_TIMEOUT = 8
+_C_TIMEOUT = 30
+_ASSEMBLER_MAX_TOKENS = 640
 
+_RE_TAGGED = re.compile(
+    r"\[code-begin\](.*?)\[code-end\]",
+    re.IGNORECASE | re.DOTALL,
+)
 
-# ---------------------------------------------------------------------------
-# CodeAssembler
-# ---------------------------------------------------------------------------
+_RE_MARKDOWN = re.compile(
+    r"```([A-Za-z0-9_+#.-]*)[ \t]*\r?\n(.*?)```",
+    re.DOTALL,
+)
+
 
 class CodeAssembler:
-    """Gera e refina código via loop diagnose→feedback.
-
-    Args:
-        bridge:     SiCDoxBridge já instanciada (injeção de dependência).
-        validator:  SiCDoxValidator (usado para validar output bruto do LLM).
-        max_retries: Tentativas máximas de correção (1 = gera + 1 fix).
-        run_isolated: Se True, executa o candidato com `python -I` (sandbox real).
-    """
+    """Geração e validação de código Python e C."""
 
     def __init__(
         self,
@@ -95,191 +116,308 @@ class CodeAssembler:
         validator: Any,
         max_retries: int = 2,
         run_isolated: bool = True,
+        sandbox: Any = None,
+        c_timeout: int = _C_TIMEOUT,
     ) -> None:
         self._bridge = bridge
         self._validator = validator
         self._max_retries = max(1, int(max_retries))
         self._run_isolated = run_isolated
+        self._sandbox = sandbox
+        self._c_timeout = max(1, min(300, int(c_timeout)))
 
-    # ------------------------------------------------------------------
-    # API pública — chamada pelo Executive._run_gen()
-    # ------------------------------------------------------------------
-
-    def assemble(self, task: str) -> dict[str, Any]:
-        """Gera, testa e refina código para a tarefa dada.
-
-        Returns:
-            {
-              "success": bool,
-              "output":  str,   # código final (ou melhor tentativa)
-              "error":   str,   # mensagem de falha (vazio se success)
-              "attempts": int,  # quantas gerações foram feitas
-            }
-        """
+    def assemble(self, task: str, lang: str = "python") -> dict[str, Any]:
         if not task or not task.strip():
-            return {"success": False, "output": "", "error": "task vazio.", "attempts": 0}
+            return self._failure("task vazio.", attempts=0)
 
-        return self._refine_loop(task.strip())
+        lang = lang.strip().lower()
 
-    # ------------------------------------------------------------------
-    # Loop principal
-    # ------------------------------------------------------------------
+        if lang == "python":
+            return self._refine_python(task.strip())
 
-    def _refine_loop(self, task: str) -> dict[str, Any]:
-        """Gera → diagnostica → corrige, até max_retries ou sucesso."""
-        from engine.tools.code_sandbox import (   # lazy (OSL-3)
+        if lang == "c":
+            return self._refine_c(task.strip())
+
+        return self._failure(
+            f"Linguagem não suportada: {lang}",
+            attempts=0,
+        )
+
+    def _refine_python(self, task: str) -> dict[str, Any]:
+        from engine.tools.code_sandbox import (
             diagnose_python_file,
             stage_code,
         )
-        from engine.core.blackboard import CognitiveReducer  # lazy
 
-        code      = ""
+        parts_plan = _render_parts_plan(_decompose_task_parts(task))
+        code = ""
         issues: list[str] = []
-        attempts  = 0
-        last_path: Path | None = None
-        task_parts = _decompose_task_parts(task)
-        parts_plan = _render_parts_plan(task_parts)
+        staged_path = None
 
-        for attempt in range(self._max_retries + 1):
-            attempts = attempt + 1
-
-            # ── 1. Gerar / corrigir via LLM ───────────────────────────
-            if attempt == 0:
-                prompt = _PROMPT_GERAR.format(task=task, parts_plan=parts_plan)
-            else:
-                skeleton = CognitiveReducer.reduce_file(
-                    "candidate.py", code, max_chars=400
-                )
-                errors_text = "\n".join(f"  • {i}" for i in issues[:10])
-                prompt = _PROMPT_FIX.format(
+        for attempt in range(1, self._max_retries + 2):
+            if attempt == 1:
+                prompt = _PROMPT_PYTHON.format(
                     task=task,
                     parts_plan=parts_plan,
-                    skeleton=skeleton,
-                    errors=errors_text,
+                )
+            else:
+                prompt = _PROMPT_FIX_PYTHON.format(
+                    task=task,
+                    skeleton=code[:1200],
+                    errors="\n".join(issues[:10]),
                 )
 
-            raw_output = self._bridge.ask(prompt, max_tokens=_ASSEMBLER_MAX_TOKENS)
+            raw = self._bridge.ask(
+                prompt,
+                max_tokens=_ASSEMBLER_MAX_TOKENS,
+            )
 
-            # ── 2. Extrair bloco de código ─────────────────────────────
-            extracted = _extract_code(raw_output)
-            if not extracted:
-                # LLM não usou as tags — tenta pegar bloco ```python
-                extracted = _extract_markdown_code(raw_output)
-            if not extracted:
-                # Sem bloco detectável — usa o output bruto se parece código
-                extracted = raw_output.strip() if raw_output.strip().startswith(("def ", "class ", "import ")) else ""
+            code = _extract_generated_code(raw, "python")
 
-            if not extracted:
-                issues = ["LLM não gerou um bloco de código reconhecível."]
-                code   = raw_output  # guarda para diagnóstico textual
+            if not code:
+                issues = ["LLM não gerou código Python reconhecível."]
                 continue
 
-            code = extracted
-
-            # ── 3. Staging ────────────────────────────────────────────
             try:
-                last_path = stage_code(code, stem="candidate")
+                staged_path = stage_code(code, stem="candidate")
             except OSError as exc:
-                return {
-                    "success": False,
-                    "output":  code,
-                    "error":   f"[SANDBOX] Falha ao escrever arquivo: {exc}",
-                    "attempts": attempts,
-                }
+                return self._failure(
+                    f"Falha ao gravar código: {exc}",
+                    code,
+                    attempt,
+                )
 
-            # ── 4. Diagnóstico (lint + execução) ─────────────────────
-            issues = diagnose_python_file(last_path)
+            issues = diagnose_python_file(staged_path)
 
             if self._run_isolated and not issues:
-                # Só executa se o lint passou — economiza tempo no N2808
-                run_issues = _run_isolated_script(last_path, timeout=_RUN_TIMEOUT)
-                issues.extend(run_issues)
+                issues.extend(
+                    _run_isolated_script(
+                        staged_path,
+                        timeout=_RUN_TIMEOUT,
+                    )
+                )
 
             if not issues:
-                # ── 5. Sucesso — salva no CodeDrawer ──────────────────
-                _save_to_drawer(task=task, code=code)
+                _save_to_drawer(task, code, "python")
                 return {
-                    "success":  True,
-                    "output":   code,
-                    "error":    "",
-                    "attempts": attempts,
+                    "success": True,
+                    "output": code,
+                    "error": "",
+                    "attempts": attempt,
+                    "strategy": "python_lint_run",
+                    "staged_path": str(staged_path),
+                    "diagnostic_issues": [],
                 }
 
-        # Esgotou tentativas — retorna melhor código com lista de issues
-        error_summary = f"Não resolvido após {attempts} tentativa(s): " + "; ".join(issues[:3])
+        return self._failure(
+            self._summarize_issues(issues),
+            code,
+            self._max_retries + 1,
+            strategy="python_lint_run",
+            staged_path=str(staged_path) if staged_path else None,
+            diagnostic_issues=issues,
+        )
+
+    def _refine_c(self, task: str) -> dict[str, Any]:
+        from engine.tools.sandbox_controller import SandboxController
+
+        parts_plan = _render_parts_plan(_decompose_task_parts(task))
+        code = ""
+        issues: list[str] = []
+        staged_path = None
+        sandbox = self._sandbox or SandboxController()
+
+        for attempt in range(1, self._max_retries + 2):
+            if attempt == 1:
+                prompt = _PROMPT_C.format(
+                    task=task,
+                    parts_plan=parts_plan,
+                )
+            else:
+                prompt = _PROMPT_FIX_C.format(
+                    task=task,
+                    skeleton=code[:1800],
+                    errors="\n".join(issues[:10]),
+                )
+
+            raw = self._bridge.ask(
+                prompt,
+                max_tokens=_ASSEMBLER_MAX_TOKENS,
+            )
+
+            code = _extract_generated_code(raw, "c")
+
+            if not code:
+                issues = ["LLM não gerou código C reconhecível."]
+                continue
+
+            try:
+                staged_path = _stage_c_code(code)
+            except OSError as exc:
+                return self._failure(
+                    f"Falha ao gravar código C: {exc}",
+                    code,
+                    attempt,
+                )
+
+            try:
+                result = sandbox.run(
+                    code,
+                    lang="c",
+                    timeout=self._c_timeout,
+                )
+            except Exception as exc:
+                issues = [f"Falha no SandboxController: {exc}"]
+                continue
+
+            if not result.success:
+                issues = []
+
+                if result.stderr.strip():
+                    issues.append(result.stderr.strip())
+
+                if result.stdout.strip():
+                    issues.append(result.stdout.strip())
+
+                issues.append(
+                    f"Execução terminou com exit_code={result.exit_code}"
+                )
+                continue
+
+            _save_to_drawer(task, code, "c")
+
+            return {
+                "success": True,
+                "output": code,
+                "error": "",
+                "attempts": attempt,
+                "strategy": "alpine_gcc_run",
+                "staged_path": str(staged_path),
+                "diagnostic_issues": [],
+                "run_stdout": result.stdout,
+                "run_stderr": result.stderr,
+                "exit_code": result.exit_code,
+            }
+
+        return self._failure(
+            self._summarize_issues(issues),
+            code,
+            self._max_retries + 1,
+            strategy="alpine_gcc_run",
+            staged_path=str(staged_path) if staged_path else None,
+            diagnostic_issues=issues,
+        )
+
+    @staticmethod
+    def _summarize_issues(issues: list[str]) -> str:
+        if not issues:
+            return "Validação não concluída."
+        return "Não resolvido: " + "; ".join(issues[:3])
+
+    @staticmethod
+    def _failure(
+        error: str,
+        output: str = "",
+        attempts: int = 0,
+        **metadata: Any,
+    ) -> dict[str, Any]:
         return {
-            "success":  False,
-            "output":   code,
-            "error":    error_summary,
+            "success": False,
+            "output": output,
+            "error": error,
             "attempts": attempts,
+            **metadata,
         }
 
 
 def _decompose_task_parts(task: str) -> list[str]:
-    """Quebra a tarefa em partes menores para guiar geração incremental."""
     normalized = " ".join((task or "").strip().split())
     if not normalized:
         return []
 
-    raw_chunks = re.split(r"[;\n]|(?:\s+e\s+)|(?:\s+then\s+)|(?:\s+depois\s+)", normalized, flags=re.IGNORECASE)
-    parts: list[str] = []
-    for idx, chunk in enumerate(raw_chunks):
-        text = chunk.strip(" ,.-")
-        if not text:
-            continue
-        # Evita fragmentos muito pequenos (ex.: "e", "de", etc.).
-        if len(text) < 6 and idx > 0:
-            continue
-        parts.append(text)
+    chunks = re.split(
+        r"[;\n]|(?:\s+e\s+)|(?:\s+then\s+)|(?:\s+depois\s+)",
+        normalized,
+        flags=re.IGNORECASE,
+    )
 
-    if not parts:
-        return [normalized]
-    # Limite de partes para não poluir o prompt.
-    return parts[:6]
+    parts = []
+    for idx, chunk in enumerate(chunks):
+        part = chunk.strip(" ,.-")
+        if part and (len(part) >= 6 or idx == 0):
+            parts.append(part)
+
+    return parts[:6] or [normalized]
 
 
 def _render_parts_plan(parts: list[str]) -> str:
     if not parts:
         return "- Parte 1: resolver a tarefa principal."
-    return "\n".join(f"- Parte {i + 1}: {part}" for i, part in enumerate(parts))
-
-
-# ---------------------------------------------------------------------------
-# Extratores de código (OSL-4)
-# ---------------------------------------------------------------------------
-
-_RE_TAGGED = re.compile(
-    r"\[code-begin\](.*?)\[code-end\]",
-    re.IGNORECASE | re.DOTALL,
-)
-_RE_MARKDOWN = re.compile(
-    r"```(?:python)?\s*\n(.*?)```",
-    re.DOTALL,
-)
+    return "\n".join(
+        f"- Parte {i + 1}: {part}"
+        for i, part in enumerate(parts)
+    )
 
 
 def _extract_code(text: str) -> str:
-    """Extrai primeiro bloco [code-begin]...[code-end]."""
-    m = _RE_TAGGED.search(text or "")
-    return m.group(1).strip() if m else ""
+    match = _RE_TAGGED.search(text or "")
+    return match.group(1).strip() if match else ""
 
 
-def _extract_markdown_code(text: str) -> str:
-    """Fallback: extrai primeiro bloco ```python ... ```."""
-    m = _RE_MARKDOWN.search(text or "")
-    return m.group(1).strip() if m else ""
+def _extract_markdown_code(text: str, lang: str = "") -> str:
+    matches = list(_RE_MARKDOWN.finditer(text or ""))
+
+    for match in matches:
+        fence_lang = match.group(1).lower()
+        if fence_lang == lang or not fence_lang:
+            return match.group(2).strip()
+
+    return ""
 
 
-# ---------------------------------------------------------------------------
-# Execução isolada (OSL-15: falha não derruba pipeline)
-# ---------------------------------------------------------------------------
+def _extract_generated_code(text: str, lang: str) -> str:
+    code = _extract_code(text)
 
-def _run_isolated_script(path: Path, timeout: int = _RUN_TIMEOUT) -> list[str]:
-    """Executa `python -I <path>` e retorna lista de erros (vazia = OK).
+    if not code:
+        code = _extract_markdown_code(text, lang)
 
-    -I (isolated): ignora PYTHONPATH, site-packages e variáveis de ambiente.
-    Equivalente ao `orn diagnose --run` interno.
-    """
+    if code:
+        return code
+
+    raw = (text or "").strip()
+
+    if lang == "python":
+        prefixes = ("def ", "class ", "import ", "from ")
+    else:
+        prefixes = (
+            "#include",
+            "int main",
+            "int ",
+            "void ",
+            "static ",
+            "typedef ",
+        )
+
+    return raw if raw.startswith(prefixes) else ""
+
+
+def _stage_c_code(code: str) -> Path:
+    root = Path(".orn") / "sandbox_codegen"
+    root.mkdir(parents=True, exist_ok=True)
+
+    digest = __import__("hashlib").sha1(
+        code.encode("utf-8")
+    ).hexdigest()[:10]
+
+    path = root / f"candidate_{int(time.time() * 1000)}_{digest}.c"
+    path.write_text(code.rstrip() + "\n", encoding="utf-8")
+    return path
+
+
+def _run_isolated_script(
+    path: Path,
+    timeout: int = _RUN_TIMEOUT,
+) -> list[str]:
     try:
         result = subprocess.run(
             [sys.executable, "-I", str(path)],
@@ -288,37 +426,39 @@ def _run_isolated_script(path: Path, timeout: int = _RUN_TIMEOUT) -> list[str]:
             timeout=timeout,
         )
     except subprocess.TimeoutExpired:
-        return [f"[RUN] Timeout ({timeout}s) — possível loop infinito."]
+        return [f"Timeout de execução ({timeout}s)."]
     except OSError as exc:
-        return [f"[RUN] Falha ao executar: {exc}"]
+        return [f"Falha ao executar Python isolado: {exc}"]
 
     if result.returncode != 0:
-        # Pega as últimas 3 linhas do stderr (normalmente contém o erro)
-        lines = [l.strip() for l in result.stderr.splitlines() if l.strip()]
-        tail  = lines[-3:] if lines else ["[RUN] Erro desconhecido."]
-        return [f"[RUN] retorno={result.returncode}"] + tail
+        lines = [
+            line.strip()
+            for line in result.stderr.splitlines()
+            if line.strip()
+        ]
+        return [f"Python exit={result.returncode}"] + lines[-3:]
 
     return []
 
 
-# ---------------------------------------------------------------------------
-# Persistência no CodeDrawer (OSL-3: lazy)
-# ---------------------------------------------------------------------------
-
-def _save_to_drawer(task: str, code: str) -> None:
-    """Salva snippet aprovado no CodeDrawer. Falha silenciosa (OSL-15)."""
+def _save_to_drawer(task: str, code: str, lang: str) -> None:
     try:
-        from engine.tools.code_drawer import CodeDrawer  # lazy
-        drawer = CodeDrawer()
-        # Nome derivado da task (slug simples)
-        name = re.sub(r"[^\w]+", "_", task.strip().lower())[:40].strip("_")
-        drawer.upsert_snippet(
+        from engine.tools.code_drawer import CodeDrawer
+
+        name = re.sub(
+            r"[^\w]+",
+            "_",
+            task.strip().lower(),
+        )[:40].strip("_")
+
+        CodeDrawer().upsert_snippet(
             name=name or "generated",
-            lang="python",
+            lang=lang,
             inputs=[],
             outputs=[],
             code=code,
-            tags=["assembler", "auto"],
+            tags=["assembler", "auto", lang],
         )
     except Exception:
-        pass   # OSL-15: drawer não é crítico para o pipeline
+        pass
+
