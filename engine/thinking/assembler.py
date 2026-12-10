@@ -47,18 +47,24 @@ Regras:
 """
 
 _PROMPT_C = """\
-[TASK] Escreva um programa completo em C11 para: {task}
+Gere um programa completo em C11.
 
-Plano de execução:
-{parts_plan}
+ESPECIFICAÇÃO:
+{task}
 
-Regras obrigatórias:
-- Produza um programa C11 completo, compilável e executável.
-- Inclua main() para testar a implementação.
-- Se a tarefa pedir uma função, implemente-a e teste-a em main().
-- Verifique erros, limites e entradas inválidas relevantes.
-- Evite comportamento indefinido e vazamentos de memória.
-- Retorne somente código C entre [code-begin] e [code-end].
+REGRAS:
+- A especificação contém requisitos, não texto para imprimir.
+- Não reproduza a descrição nem o plano de execução em printf.
+- Implemente efetivamente todos os requisitos.
+- Inclua os cabeçalhos necessários.
+- Não invente variáveis ou símbolos externos.
+- Não use errno ou strerror sem necessidade.
+- Trate entradas inválidas e erros de alocação.
+- Evite double-free, vazamentos e comportamento indefinido.
+- Inclua main() com testes independentes da implementação.
+- Libere cada alocação bem-sucedida exatamente uma vez.
+- Use C11.
+- Retorne somente código entre [code-begin] e [code-end].
 """
 
 _PROMPT_FIX_PYTHON = """\
@@ -75,21 +81,28 @@ Retorne somente código Python entre [code-begin] e [code-end].
 """
 
 _PROMPT_FIX_C = """\
-[TASK] Corrija o programa C11 abaixo.
+A geração anterior falhou na compilação ou execução.
 
-Tarefa original: {task}
+TENTATIVA DE REPARO: {attempt}
 
-Código atual:
+TAREFA ORIGINAL:
+{task}
+
+CÓDIGO ANTERIOR:
 {skeleton}
 
-Erros de compilação ou execução:
+DIAGNÓSTICO DO COMPILADOR/EXECUTOR:
 {errors}
 
-Regras:
-- Preserve os requisitos originais.
-- Corrija todos os problemas relatados.
-- Mantenha um programa completo com main().
-- Retorne somente código C entre [code-begin] e [code-end].
+INSTRUÇÕES:
+- Corrija os problemas apontados no diagnóstico.
+- Não repita o código anterior sem alterações.
+- Preserve todos os requisitos originais.
+- Não remova testes para conseguir exit code 0.
+- Não substitua a implementação por um programa vazio.
+- Verifique os cabeçalhos e declarações necessários.
+- Retorne o programa completo em C11.
+- Retorne somente código entre [code-begin] e [code-end].
 """
 
 _RUN_TIMEOUT = 8
@@ -172,6 +185,12 @@ class CodeAssembler:
                 max_tokens=_ASSEMBLER_MAX_TOKENS,
             )
 
+            print(
+                f"\n[GEN DEBUG] attempt={attempt} "
+                f"raw_chars={len(raw)}\n{raw[:2000]!r}\n",
+                flush=True,
+            )
+
             code = _extract_generated_code(raw, "python")
 
             if not code:
@@ -226,24 +245,45 @@ class CodeAssembler:
         issues: list[str] = []
         staged_path = None
         sandbox = self._sandbox or SandboxController()
+        last_raw_output = ""
+        failure_stage = "generation"
 
         for attempt in range(1, self._max_retries + 2):
             if attempt == 1:
-                prompt = _PROMPT_C.format(
-                    task=task,
-                    parts_plan=parts_plan,
-                )
+                prompt = _PROMPT_C.format(task=task)
             else:
                 prompt = _PROMPT_FIX_C.format(
                     task=task,
                     skeleton=code[:1800],
                     errors="\n".join(issues[:10]),
+                    attempt=attempt - 1,
                 )
 
             raw = self._bridge.ask(
                 prompt,
                 max_tokens=_ASSEMBLER_MAX_TOKENS,
             )
+
+            last_raw_output = raw or ""
+            code = _extract_generated_code(last_raw_output, "c")
+
+            skeleton = code or last_raw_output
+
+            prompt = _PROMPT_FIX_C.format(
+                task=task,
+                skeleton=skeleton[:1800],
+                errors="\n".join(issues[:10]),
+                attempt=attempt - 1,
+            )
+
+            if not code:
+                failure_stage = "extraction"
+                issues = [
+                    "Resposta do modelo não contém um bloco C reconhecível."
+                ]
+                continue
+
+            failure_stage = "alpine_validation"
 
             code = _extract_generated_code(raw, "c")
 

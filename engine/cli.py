@@ -1336,14 +1336,74 @@ def fix(target, instruction, apply, dry_run, consult, verbose,
 
 @cli.command()
 @click.argument("description", nargs=-1, required=True)
-@click.option("--lang", "-l", default="python",
-              help="Linguagem alvo (python, c, cpp, batch).")
-@click.option("--out", "-o", type=click.Path(), default=None,
-              help="Salva o código gerado neste arquivo.")
-def gen(description: tuple[str, ...], lang: str, out: str | None) -> None:
-    """[Fase 4] Gera código a partir de descrição. Ex: orn gen 'busca binária'"""
-    Display.section("GEN", f"[{lang.upper()}] {' '.join(description)}")
-    Display.not_implemented("gen")
+@click.option(
+    "--lang", "-l",
+    type=click.Choice(["python", "c"]),
+    default="python",
+    show_default=True,
+    help="Linguagem alvo."
+)
+@click.option(
+    "--out", "-o",
+    type=click.Path(),
+    default=None,
+    help="Salva o código gerado neste arquivo."
+)
+def gen(
+    description: tuple[str, ...],
+    lang: str,
+    out: str | None,
+) -> None:
+    """Gera código e valida sua execução no ambiente correspondente."""
+    task = " ".join(description).strip()
+
+    Display.section("GEN", f"[{lang.upper()}] {task}")
+
+    ex = SiCDoxExecutive()
+
+    try:
+        result = ex.process_goal(
+            intent="gen",
+            payload=task,
+            context={"lang": lang},
+        )
+    finally:
+        ex.shutdown(force=True)
+
+    if not result.success:
+        for error in result.errors:
+            Display.error(error)
+
+        raise click.ClickException(
+            "Geração ou validação não concluída."
+        )
+
+    code = result.output
+
+    if out:
+        try:
+            Path(out).write_text(
+                code.rstrip() + "\n",
+                encoding="utf-8",
+            )
+        except OSError as exc:
+            raise click.ClickException(
+                f"Não foi possível salvar {out}: {exc}"
+            ) from exc
+
+        Display.success(f"Código salvo em: {out}")
+
+    print(code)
+
+    info = result.metadata.get("assembler", {})
+    if info:
+        Display.info(
+            f"Tentativas: {info.get('attempts', '?')} | "
+            f"Estratégia: {info.get('strategy', '?')}"
+        )
+
+    if lang == "c":
+        Display.success("Compilação e execução no Alpine aprovadas.")
 
 
 def _display_profile(last: int) -> None:
