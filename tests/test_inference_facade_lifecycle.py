@@ -362,3 +362,177 @@ def test_facade_stream_close_closes_child_bridge_iterator():
 
     assert child_closed.wait(1)
     assert facade.ask("after stream close") == "ok"
+
+
+
+def test_direct_stream_holds_lock_until_iteration_finishes():
+    class MultiChunkBridge(RecordingBridge):
+        def stream_ask(self, prompt, max_tokens=None):
+            yield "first"
+            yield "second"
+
+    facade = InferenceFacade(prefer="direct")
+    facade._bridge = MultiChunkBridge()
+    stream = facade.ask_stream("stream")
+
+    assert next(stream).delta == "first"
+    ask_done = threading.Event()
+    worker = threading.Thread(
+        target=lambda: (facade.ask("parallel"), ask_done.set())
+    )
+    worker.start()
+
+    assert next(stream).delta == "second"
+    assert next(stream).kind == "done"
+    assert not ask_done.wait(0.05)
+
+    with pytest.raises(StopIteration):
+        next(stream)
+
+    assert ask_done.wait(2)
+    worker.join(timeout=2)
+    assert not worker.is_alive()
+
+
+def test_clear_context_waits_for_active_inference():
+    entered = threading.Event()
+    release = threading.Event()
+    clear_done = threading.Event()
+
+    class BlockingBridge(RecordingBridge):
+        def ask(self, prompt, **kwargs):
+            entered.set()
+            assert release.wait(2)
+            return "finished"
+
+    facade = InferenceFacade(prefer="direct")
+    bridge = BlockingBridge()
+    facade._bridge = bridge
+
+    infer_thread = threading.Thread(target=facade.ask, args=("active",))
+    infer_thread.start()
+    assert entered.wait(2)
+
+    clear_thread = threading.Thread(
+        target=lambda: (facade.clear_context(), clear_done.set())
+    )
+    clear_thread.start()
+    assert not clear_done.wait(0.05)
+
+    release.set()
+    infer_thread.join(timeout=2)
+    clear_thread.join(timeout=2)
+
+    assert not infer_thread.is_alive()
+    assert not clear_thread.is_alive()
+    assert clear_done.is_set()
+    assert bridge.context_clears == 1
+
+
+def test_shutdown_waits_for_active_stream_and_closes_child_iterator():
+    entered = threading.Event()
+    child_closed = threading.Event()
+    shutdown_done = threading.Event()
+
+    class BlockingStreamBridge(RecordingBridge):
+        def stream_ask(self, prompt, max_tokens=None):
+            try:
+                entered.set()
+                yield "first"
+                # Mantém o gerador ativo até o consumidor fechar o stream.
+                threading.Event().wait(2)
+            finally:
+                child_closed.set()
+
+    facade = InferenceFacade(prefer="direct")
+    bridge = BlockingStreamBridge()
+    facade._bridge = bridge
+
+    stream = facade.ask_stream("stream")
+    assert next(stream).delta == "first"
+    assert entered.is_set()
+
+    shutdown_thread = threading.Thread(
+        target=lambda: (facade.shutdown(), shutdown_done.set())
+    )
+    shutdown_thread.start()
+
+    deadline = time.monotonic() + 2
+    while not facade._closing and time.monotonic() < deadline:
+        time.sleep(0.001)
+
+    assert facade._closing
+    assert not shutdown_done.wait(0.05)
+
+    stream.close()
+    assert child_closed.wait(1)
+    shutdown_thread.join(timeout=2)
+
+    assert not shutdown_thread.is_alive()
+    assert shutdown_done.is_set()
+    assert bridge.closed is True
+    assert facade.closed is True
+
+
+def test_concurrent_shutdown_closes_owned_bridge_once():
+    shutdown_entered = threading.Event()
+    release_shutdown = threading.Event()
+    calls = []
+
+    class SlowCloseBridge(RecordingBridge):
+        def shutdown(self):
+            calls.append("shutdown")
+            shutdown_entered.set()
+            assert release_shutdown.wait(2)
+            self.closed = True
+
+    facade = InferenceFacade(prefer="direct")
+    bridge = SlowCloseBridge()
+    facade._bridge = bridge
+
+    first = threading.Thread(target=facade.shutdown)
+    second = threading.Thread(target=facade.shutdown)
+    first.start()
+    assert shutdown_entered.wait(2)
+    second.start()
+
+    release_shutdown.set()
+    first.join(timeout=2)
+    second.join(timeout=2)
+
+    assert not first.is_alive()
+    assert not second.is_alive()
+    assert calls == ["shutdown"]
+    assert bridge.closed is True
+    assert facade.closed is True
+
+
+def test_lazy_bridge_is_created_once_for_concurrent_calls(monkeypatch):
+    import engine.core.llm_bridge as llm_bridge_module
+
+    created = []
+    created_lock = threading.Lock()
+
+    class LazyBridge(RecordingBridge):
+        def __init__(self):
+            super().__init__()
+            with created_lock:
+                created.append(self)
+
+    monkeypatch.setattr(llm_bridge_module, "SiCDoxBridge", LazyBridge)
+    facade = InferenceFacade(prefer="direct")
+    results = []
+    threads = [
+        threading.Thread(target=lambda i=i: results.append(facade.ask(f"p{i}")))
+        for i in range(5)
+    ]
+
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=2)
+
+    assert all(not thread.is_alive() for thread in threads)
+    assert results == ["ok"] * 5
+    assert len(created) == 1
+    assert facade._bridge is created[0]
