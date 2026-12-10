@@ -20,6 +20,12 @@ _KV_ERR = {
     -7: "ORN_ERR_SIZE_MISMATCH",-8: "ORN_ERR_IO",
 }
 
+
+DEFAULT_SYSTEM_PROMPT = (
+    "Você é o ORN, um assistente de código. Responda sempre em português do Brasil, "
+    "de forma concisa, técnica e direta."
+)
+
 class NativeLLMBridge:
     """Interface nativa para inferência via orn.dll"""
     
@@ -193,6 +199,19 @@ class NativeLLMBridge:
             "model_hash_16": h_buf.raw.hex(),
         }
     
+    def _wrap_chatml(self, prompt: str, system: str | None = None) -> str:
+        """Envolve o prompt no template ChatML que o Qwen-Instruct espera.
+        Opt-out: ORN_NATIVE_CHATML=0 (mantém prompt cru, p/ testes/compat)."""
+        if os.environ.get("ORN_NATIVE_CHATML", "1").strip().lower() in ("0", "false", "off"):
+            return prompt
+        sys_text = system if system is not None else DEFAULT_SYSTEM_PROMPT
+        parts = []
+        if sys_text:
+            parts.append(f"<|im_start|>system\n{sys_text}<|im_end|>\n")
+        parts.append(f"<|im_start|>user\n{prompt}<|im_end|>\n")
+        parts.append("<|im_start|>assistant\n")
+        return "".join(parts)
+
     def generate(self, prompt: str, max_tokens: int = 128) -> str:
         """
         Geração síncrona (não-streaming)
@@ -207,9 +226,10 @@ class NativeLLMBridge:
         if not self._initialized:
             raise RuntimeError("Bridge não inicializado")
         
+        wrapped = self._wrap_chatml(prompt)
         output_buf = ctypes.create_string_buffer(8192)
         n = self.lib.orn_infer(
-            prompt.encode('utf-8'),
+            wrapped.encode('utf-8'),
             max_tokens,
             output_buf,
             len(output_buf)
@@ -218,7 +238,11 @@ class NativeLLMBridge:
         if n < 0:
             raise RuntimeError(f"orn_infer falhou com código {n}")
         
-        return output_buf.value.decode('utf-8', errors='replace')
+        text = output_buf.value.decode('utf-8', errors='replace')
+        idx = text.find("<|im_end|>")
+        if idx >= 0:
+            text = text[:idx]
+        return text
     
     def generate_stream(
         self,
@@ -226,55 +250,67 @@ class NativeLLMBridge:
         max_tokens: int = 128,
         callback: Optional[Callable[[str], int]] = None
     ) -> int:
-        """
-        Geração com streaming via callback
-        
-        Args:
-            prompt: Texto do prompt
-            max_tokens: Máximo de tokens a gerar
-            callback: Função chamada a cada token. Recebe (token: str) e retorna:
-                     - 0 para continuar
-                     - != 0 para interromper
-        
-        Returns:
-            0 se completou, != 0 se interrompido
-        """
+        """Geração com streaming via callback (template ChatML aplicado)."""
         if not self._initialized:
             raise RuntimeError("Bridge não inicializado")
-        
+
+        wrapped = self._wrap_chatml(prompt)
+
         if callback is None:
-            # Callback padrão: imprimir tokens
             def default_callback(piece: str) -> int:
                 print(piece, end='', flush=True)
                 return 0
             callback = default_callback
-        
-        # Wrapper C para callback Python
-        # A função C espera: int callback(const char*, int, void*)
-        # Nós adaptamos para: int callback(const char* piece, int n_bytes, void* user_data)
+
+        im_end = "<|im_end|>"
+        pending = ""  # buffer p/ marcador dividido entre peças
+
         def c_callback(piece_ptr, n_bytes, user_data):
+            nonlocal pending
             if n_bytes > 0:
                 try:
                     piece = piece_ptr[:n_bytes].decode('utf-8', errors='replace')
-                    return callback(piece)
                 except Exception as e:
                     print(f"\n[WARN] Erro no callback: {e}", file=sys.stderr)
-                    return 1  # Interromper em caso de erro
+                    return 1
+                pending += piece
+                idx = pending.find(im_end)
+                if idx >= 0:
+                    safe = pending[:idx]
+                    pending = ""
+                    if safe:
+                        callback(safe)
+                    return 1  # suprimir marcador e parar
+                # flush seguro, retendo sufixo que pode ser início do marcador
+                keep = 0
+                for size in range(1, min(len(pending), len(im_end) - 1) + 1):
+                    if im_end.startswith(pending[-size:]):
+                        keep = size
+                if keep:
+                    safe = pending[:-keep]
+                    pending = pending[-keep:]
+                else:
+                    safe = pending
+                    pending = ""
+                if safe:
+                    try:
+                        return callback(safe)
+                    except Exception as e:
+                        print(f"\n[WARN] Erro no callback: {e}", file=sys.stderr)
+                        return 1
             return 0
-        
-        # Criar callback C
+
         cb = self.CALLBACK_FUNC(c_callback)
-        
-        # Chamar função de streaming
+
         rc = self.lib.orn_infer_stream(
-            prompt.encode('utf-8'),
+            wrapped.encode('utf-8'),
             max_tokens,
             cb,
             None  # user_data
         )
-        
+
         return rc
-    
+
     def reload_model(self, new_model_path: str | Path, n_ctx: int = None, n_threads: int = None) -> int:
         """
         Troca modelo em runtime (hot-reload)
