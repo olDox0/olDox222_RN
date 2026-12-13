@@ -28,10 +28,9 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
-if TYPE_CHECKING:
-    from engine.core.llm_bridge import SiCDoxBridge
+from engine.api.protocols import InferenceClient
 
 
 _PROMPT_PYTHON = """\
@@ -125,7 +124,7 @@ class CodeAssembler:
 
     def __init__(
         self,
-        bridge: "SiCDoxBridge",
+        bridge: InferenceClient,
         validator: Any,
         max_retries: int = 2,
         run_isolated: bool = True,
