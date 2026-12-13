@@ -32,7 +32,8 @@ def build_default_runner(
     lazy_bridge:   bool = True,
     default_max_tokens: int = 512,   # <-- NOVO
 ) -> TaskRunner:
-    if bridge is None:
+    owns_bridge = bridge is None
+    if owns_bridge:
         if not lazy_bridge:
             raise ValueError("bridge obrigatório quando lazy_bridge=False")
         from engine.core.llm_bridge import SiCDoxBridge
@@ -57,6 +58,7 @@ def build_default_runner(
         sandbox_step=sandbox_step,
         default_max_tokens=default_max_tokens,
         enable_diff_refine=True,
+        owns_bridge=owns_bridge,
     )
 
 
@@ -128,12 +130,10 @@ def _run_tests() -> int:
         except ValueError:
             _check("factory: lazy_bridge=False exige bridge", True)
 
-        # ---------- lazy_bridge=False sem bridge → erro ----------
-        try:
-            build_default_runner(store, lazy_bridge=False)
-            _check("factory: lazy_bridge=False exige bridge", False)
-        except ValueError:
-            _check("factory: lazy_bridge=False exige bridge", True)
+        # ---------- bridge injetada é emprestada ----------
+        _check("factory: bridge injetada não é owned",
+               runner._owns_bridge is False)
+        runner.close()
 
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
