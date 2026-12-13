@@ -191,3 +191,31 @@ def test_cli_runner_helper_preserves_execution_exception():
     with pytest.raises(ValueError, match="execution failed"):
         _run_and_close(runner, "task-1")
     assert runner.closed == 1
+
+
+def test_factory_closes_owned_bridge_if_setup_fails(tmp_path, monkeypatch):
+    import engine.core.llm_bridge as bridge_module
+    import engine.tasks.factory as factory_module
+
+    created = []
+
+    class OwnedBridge(FakeBridge):
+        def __init__(self):
+            super().__init__()
+            created.append(self)
+
+    def fail_code_hook(*, bridge, validator):
+        raise RuntimeError("hook construction failed")
+
+    monkeypatch.setattr(bridge_module, "SiCDoxBridge", OwnedBridge)
+    monkeypatch.setattr(factory_module, "make_code_hook", fail_code_hook)
+
+    with pytest.raises(RuntimeError, match="hook construction failed"):
+        build_default_runner(
+            TaskStore(root=tmp_path),
+            validator=FakeValidator(),
+            sandbox_step=lambda task: (True, ""),
+        )
+
+    assert len(created) == 1
+    assert created[0].shutdown_calls == 1
