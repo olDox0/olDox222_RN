@@ -1210,7 +1210,6 @@ def _run_tests() -> int:
             _check("_ask: None levanta", True)
 
         # --- P5: defesa em profundidade contra timeout ---
-        calls.clear()
         def py_timeout_signal(code, args, timeout):
             # Daemon reporta success=True mas stdout contém sinal de timeout
             return True, "algo\nErro: Execução excedeu o tempo limite (possível loop infinito).\n", ""
@@ -1218,23 +1217,17 @@ def _run_tests() -> int:
         ok, fb = step(_mk())
         _check("P5: timeout no stdout força False", ok is False)
         _check("P5: feedback menciona timeout", "tempo limite" in fb or "timeout" in fb.lower())
-
-        calls.clear()
         def py_killed_signal(code, args, timeout):
             return True, "", "Killed\n"
         step = make_sandbox_step(python_runner=py_killed_signal)
         ok, fb = step(_mk())
         _check("P5: 'Killed' no stderr força False", ok is False)
-
-        calls.clear()
         def py_normal_output(code, args, timeout):
             # Output contém "timeout" como palavra do domínio do problema
             return True, "The timeout value is 30 seconds.\n", ""
         step = make_sandbox_step(python_runner=py_normal_output)
         ok, fb = step(_mk())
         _check("P5: 'timeout' como dado não é falso positivo", ok is True)
-
-        calls.clear()
         def py_terminated_signal(code, args, timeout):
             return True, "", "Terminated\n"
         step = make_sandbox_step(python_runner=py_terminated_signal)
