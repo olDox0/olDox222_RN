@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+import threading
 import traceback
 from typing import Any, Callable
 
@@ -295,15 +296,37 @@ class TaskRunner:
         sandbox_step: Callable[[Task], tuple[bool, str]] | None = None,
         default_max_tokens: int = 512,
         enable_diff_refine: bool = False,
+        owns_bridge: bool = False,
     ) -> None:
         self.store = store
         self.bridge = bridge
         self.validator = validator
+        self._owns_bridge = bool(owns_bridge)
+        self._close_lock = threading.Lock()
+        self._closed = False
         self._emit_sink = emit
         self._code_hook = code_hook
         self._sandbox_step = sandbox_step
         self._default_max_tokens = max(64, int(default_max_tokens))
         self.enable_diff_refine = enable_diff_refine
+
+    def close(self) -> None:
+        """Encerra a Bridge somente quando o runner é seu proprietário.
+
+        A operação é idempotente e marca o runner como fechado antes de
+        chamar shutdown(), evitando tentativas duplicadas mesmo se o cleanup
+        da Bridge lançar uma exceção.
+        """
+        with self._close_lock:
+            if self._closed:
+                return
+            self._closed = True
+            if not self._owns_bridge:
+                return
+
+            shutdown = getattr(self.bridge, "shutdown", None)
+            if callable(shutdown):
+                shutdown()
 
     # ------------------------------------------------------------------
     # emissão
