@@ -15,6 +15,24 @@ from engine.tasks.store import TaskStore, DEFAULT_ROOT
 from engine.tasks.factory import build_default_runner
 
 
+def _run_and_close(runner, task_id: str):
+    """Executa uma tarefa e sempre libera recursos próprios do runner.
+
+    Se a execução já estiver falhando, uma falha secundária no cleanup não
+    deve substituir a exceção original.
+    """
+    try:
+        result = runner.run(task_id)
+    except BaseException:
+        try:
+            runner.close()
+        except Exception:
+            pass
+        raise
+    runner.close()
+    return result
+
+
 def _create_event_emitter():
     """Retorna um handler para renderizar eventos de streaming no terminal."""
     def _emit(ev: dict) -> None:
@@ -91,7 +109,7 @@ def task_run(
     Display.thinking(f"Objetivo: {goal_text}")
 
     t0 = time.perf_counter()
-    result_task = runner.run(task.id)
+    result_task = _run_and_close(runner, task.id)
     elapsed = round(time.perf_counter() - t0, 2)
 
     Display.separator()
@@ -196,7 +214,7 @@ def task_resume(task_id: str, workspace: str, stream: bool) -> None:
 
     Display.section("TASK RESUME", task.id)
     t0 = time.perf_counter()
-    res = runner.run(task.id)
+    res = _run_and_close(runner, task.id)
     elapsed = round(time.perf_counter() - t0, 2)
 
     if res.status == TaskStatus.DONE:
