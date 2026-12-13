@@ -157,12 +157,11 @@ class SiCDoxExecutive:
             self._facade_closed = True
             facade = self._facade
             self._facade = None
-
-        if facade is not None:
-            try:
-                facade.shutdown()
-            except Exception:
-                pass
+            if facade is not None:
+                try:
+                    facade.shutdown()
+                except Exception:
+                    pass
 
     def bridge_stats(self) -> dict[str, Any]:
         """Estado da inferência sem acessar diretamente a Bridge. OSL-12."""
