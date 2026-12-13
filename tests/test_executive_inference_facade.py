@@ -4,9 +4,9 @@ import sys
 import threading
 import time
 import types
+from pathlib import Path
 
 import pytest
-from pathlib import Path
 
 sys.modules.setdefault(
     "engine.telemetry.forensic",
