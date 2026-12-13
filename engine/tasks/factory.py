@@ -39,27 +39,39 @@ def build_default_runner(
         from engine.core.llm_bridge import SiCDoxBridge
         bridge = SiCDoxBridge()
 
-    if validator is None:
-        from engine.core.logic_filter import SiCDoxValidator
-        validator = SiCDoxValidator()
+    try:
+        if validator is None:
+            from engine.core.logic_filter import SiCDoxValidator
+            validator = SiCDoxValidator()
 
-    if sandbox_step is None:
-        sandbox_step = make_sandbox_step()
+        if sandbox_step is None:
+            sandbox_step = make_sandbox_step()
 
-    if code_hook is None:
-        code_hook = make_code_hook(bridge=bridge, validator=validator)
+        if code_hook is None:
+            code_hook = make_code_hook(bridge=bridge, validator=validator)
 
-    return TaskRunner(
-        store=store,
-        bridge=bridge,
-        validator=validator,
-        emit=emit,
-        code_hook=code_hook,
-        sandbox_step=sandbox_step,
-        default_max_tokens=default_max_tokens,
-        enable_diff_refine=True,
-        owns_bridge=owns_bridge,
-    )
+        return TaskRunner(
+            store=store,
+            bridge=bridge,
+            validator=validator,
+            emit=emit,
+            code_hook=code_hook,
+            sandbox_step=sandbox_step,
+            default_max_tokens=default_max_tokens,
+            enable_diff_refine=True,
+            owns_bridge=owns_bridge,
+        )
+    except BaseException:
+        # Se a montagem falhar depois da criação da Bridge, a factory ainda
+        # é responsável por liberar o recurso que acabou de alocar.
+        if owns_bridge:
+            shutdown = getattr(bridge, "shutdown", None)
+            if callable(shutdown):
+                try:
+                    shutdown()
+                except Exception:
+                    pass
+        raise
 
 
 # ---------------------------------------------------------------------------
