@@ -225,6 +225,58 @@ def test_persistent_executive_requires_force_to_close_owned_facade(monkeypatch) 
     assert facade.shutdown_calls == 1
 
 
+def test_bridge_stats_does_not_create_facade(monkeypatch) -> None:
+    import engine.api.facade as facade_module
+
+    def unexpected_factory(**_kwargs):
+        raise AssertionError("bridge_stats não deve inicializar inferência")
+
+    monkeypatch.setattr(facade_module, "InferenceFacade", unexpected_factory)
+    executive = SiCDoxExecutive(persistent=False)
+
+    assert executive.bridge_stats() == {"model_loaded": False}
+    assert executive._facade is None
+
+
+def test_concurrent_executive_shutdown_waits_for_facade_close() -> None:
+    entered = threading.Event()
+    release = threading.Event()
+    first_done = threading.Event()
+    second_done = threading.Event()
+
+    class SlowFacade(FakeFacade):
+        def shutdown(self) -> None:
+            self.shutdown_calls += 1
+            entered.set()
+            assert release.wait(2)
+
+    facade = SlowFacade()
+    executive = SiCDoxExecutive(persistent=False, facade=facade)
+    # Simula uma facade criada pelo Executive, não injetada pelo chamador.
+    executive._owns_facade = True
+
+    first = threading.Thread(
+        target=lambda: (executive.shutdown(force=True), first_done.set())
+    )
+    second = threading.Thread(
+        target=lambda: (executive.shutdown(force=True), second_done.set())
+    )
+    first.start()
+    assert entered.wait(2)
+    second.start()
+    assert not second_done.wait(0.05)
+
+    release.set()
+    first.join(timeout=2)
+    second.join(timeout=2)
+
+    assert not first.is_alive()
+    assert not second.is_alive()
+    assert first_done.is_set()
+    assert second_done.is_set()
+    assert facade.shutdown_calls == 1
+
+
 def test_bridge_stats_preserves_direct_bridge_stats_shape() -> None:
     expected = {"model_loaded": True, "context": {"turns": 2}}
     facade = FakeFacade(status={"facade_mode": "direct", "bridge_stats": expected})
