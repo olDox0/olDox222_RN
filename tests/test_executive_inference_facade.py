@@ -4,6 +4,8 @@ import sys
 import threading
 import time
 import types
+
+import pytest
 from pathlib import Path
 
 sys.modules.setdefault(
@@ -179,7 +181,7 @@ def test_shutdown_waits_for_lazy_creation_and_closes_exactly_once(monkeypatch) -
     assert marker.shutdown_calls == 1
     assert executive._facade is None
 
-    with __import__("pytest").raises(RuntimeError, match="encerrado"):
+    with pytest.raises(RuntimeError, match="encerrado"):
         executive._get_facade()
 
 
