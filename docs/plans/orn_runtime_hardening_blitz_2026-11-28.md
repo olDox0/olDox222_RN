@@ -2,8 +2,8 @@
 
 **Versão do plano:** 0.1 — rascunho para revisão  
 **Data:** 2026-11-28  
-**Fase:** implementação incremental / RH-01  
-**Estado:** RH-01 em execução; Etapa 1 implementada em branch isolada, validação pendente  
+**Fase:** implementação incremental / consolidação de RH-01  
+**Estado:** RH-01 parcialmente implementado; Executive migrado para `InferenceFacade` e validado no Windows; auditoria dos consumidores especializados pendente  
 **Desenho associado:** [Rascunho de arquitetura e contratos](orn_runtime_hardening_design_draft_2026-11-28.md)  
 **Evidência técnica:** [EXP-012 — SiCDoxBridge no Alpine/QEMU](../research/alpine_orn_bridge_perf_2026-11-28.md)  
 **Experimento de backend:** [EXP-010 — CPU genérico vs. otimizado](../research/alpine_qwen_cpu_simd_benchmark_2026-11-27.md)
@@ -162,7 +162,56 @@ Implementado nesta etapa:
 
 **Validação pendente:** os testes ainda não foram executados neste ambiente. A tentativa de checkout local falhou por indisponibilidade de DNS; portanto, não há resultado de `pytest` a declarar. Próximo gate: executar primeiro a suíte nova, depois a suíte completa, corrigir regressões e só então migrar o Executive.
 
-**Não concluído:** configuração pública (RH-ADR-03), migração do Executive/InferQueue, interfaces estruturais de code hook/assembler, ownership de WebServer/TaskRunner, drenagem do `orn-server` e migração do `diff_engine`. ADR-002 continua sendo uma decisão arquitetural aceita, com implementação global pendente.
+**Não concluído naquele checkpoint:** configuração pública (RH-ADR-03), migração do Executive/InferQueue, interfaces estruturais de code hook/assembler, ownership de WebServer/TaskRunner, drenagem do `orn-server` e migração do `diff_engine`. ADR-002 continuava sendo uma decisão arquitetural aceita, com implementação global pendente.
+
+
+### Checkpoint de implementação — 2026-12-13 — Executive / InferenceFacade
+
+**Branch:** `feat/rh-03-executive-facade`  
+**Commit validado:** `90d6b93` — `style(test): normalize executive facade test imports`  
+**Base de comparação:** `feat/runtime-ownership-stage-1`
+
+**Escopo concluído neste checkpoint:**
+- `SiCDoxExecutive` recebe uma `InferenceFacade` opcional; quando não injetada, cria uma instância lazy e única por Executive.
+- Ownership explícito: a facade criada pelo Executive é própria; a facade injetada é emprestada e não deve ser encerrada pelo Executive.
+- Sincronização de criação e shutdown, incluindo proteção contra recriação após encerramento.
+- `think` e `audit` utilizam a facade; `think` preserva `token_hint`, `system_hint` e limpeza de contexto.
+- `bridge_stats()` consulta o status sem inicializar o backend.
+- `CodeAssembler` e `apply_code_hook` dependem de um protocolo estrutural mínimo (`InferenceClient`), não do tipo concreto `SiCDoxBridge`.
+- Foram adicionados testes do ownership/facade do Executive e do protocolo.
+
+**Validação Windows:**
+- Suíte direcionada: **33 passed** (`test_inference_facade_lifecycle.py`, `test_executive_inference_facade.py`, `test_inference_client_protocol.py`).
+- Suíte completa na branch de trabalho: **148 passed, 18 failed**.
+- Suíte completa na branch-base: **134 passed, 18 failed**.
+- As 18 falhas da suíte completa foram as mesmas na branch de trabalho e na base; não foi observada ampliação das falhas. Isso não equivale a afirmar que todos os subsistemas estejam sem defeitos.
+- Working tree limpa após restauração dos artefatos `.pyc`; branch local sincronizada com `origin/feat/rh-03-executive-facade`.
+
+**Limite deste aceite:** este checkpoint valida a migração do Executive para a facade no Windows. Não declara concluído o gate original **RH-03 — Backend e runtime lifecycle**, nem conclui a migração global prevista pela ADR-002. A validação Alpine permanece pendente.
+
+### Continuação de RH-01 — Auditoria dos consumidores especializados e caminhos diretos
+
+**Objetivo:** fechar o inventário de ownership após a migração do Executive, sem substituir cegamente Bridges especializadas por facades.
+
+**Próxima etapa acordada:**
+1. Pesquisar no repositório todas as criações e utilizações diretas de `SiCDoxBridge`, distinguindo produção, testes, benchmark e ferramentas de diagnóstico.
+2. Para cada ocorrência, registrar criador, consumidor, duração da sessão, configuração específica, serialização e responsável pelo shutdown.
+3. Auditar prioritariamente `engine/tools/diff_engine.py`, `engine/tasks/factory.py` / `TaskRunner` e `engine/tools/benchmark_tuner.py`; revisar também eventuais ocorrências residuais no Executive, assembler e code hook.
+4. Classificar cada ocorrência como: migração para `InferenceFacade`, Bridge especializada justificada, ou uso de teste/diagnóstico.
+5. Identificar os contratos ausentes antes de propor migração. Em especial, `diff_engine` usa configuração de temperatura e métodos privados da Bridge; não remover esse comportamento sem um contrato público equivalente.
+6. Criar testes de caracterização/ownership antes de alterar cada caminho.
+7. Atualizar ADR-002 e este Blitz somente quando o inventário confirmar mudanças de decisão ou de estado.
+
+**Restrições:**
+- Não remover `SiCDoxBridge` nem proibir seu uso direto indiscriminadamente.
+- Não migrar `diff_engine` por substituição mecânica.
+- Não reintroduzir `InferQueue` como segundo serializador em torno da facade.
+- Não criar `RuntimeManager`, `BackendManager` ou singleton global sem lacuna demonstrada e ADR.
+- Não misturar a auditoria de ownership com correções das 18 falhas preexistentes da suíte completa.
+
+**Gate desta continuação:** inventário completo e classificado, responsabilidades de criação/fechamento explícitas e testes de caracterização aprovados para os caminhos que serão modificados.
+
+**Nota de nomenclatura:** esta continuação é parte da consolidação arquitetural de RH-01/ADR-002. O identificador RH-03 da branch `feat/rh-03-executive-facade` é o nome do trabalho/branch de implementação do Executive; não substitui nem encerra o bloco original RH-03 — Backend e runtime lifecycle, definido na seção 6. RH-04 permanece reservado à instalação e dependências.
 
 
 ### RH-02 — Configuração, modelo e capacidades da máquina [P0]
