@@ -967,10 +967,14 @@ def _run_tests() -> int:
 
         # ---------- plan inválido 2x → FAILED ----------
         store, t = _mk()
-        bridge = _FakeBridge(["não é json", "{invalido", "também inválido"])
+        bridge = _FakeBridge(["não é json", "{invalido", "inválido"])
         out = TaskRunner(store, bridge, _FakeValidator()).run(t.id)
+        invalid_plan_error = bool(out.errors) and "plano inválido após 3 tentativas" in out.errors[-1]
         _check("plan inválido: FAILED", out.status == TaskStatus.FAILED)
-        _check("plan inválido: 3 chamadas bridge", len(bridge.calls) == 3, f"observadas: {len(bridge.calls)}")
+        _check("plan inválido: encerra após 3 tentativas", invalid_plan_error,
+               out.errors[-1] if out.errors else "nenhum erro registrado")
+        _check("plan inválido: 3 chamadas bridge", len(bridge.calls) == 3,
+               f"observadas: {len(bridge.calls)}")
         _check("plan inválido: erro registrado", len(out.errors) >= 1)
 
         # ---------- plan JSON sem 'files' 2x → FAILED ----------
@@ -1215,24 +1219,28 @@ def _run_tests() -> int:
             # Daemon reporta success=True mas stdout contém sinal de timeout
             return True, "algo\nErro: Execução excedeu o tempo limite (possível loop infinito).\n", ""
         step = make_sandbox_step(python_runner=py_timeout_signal)
-        ok, fb = step(_mk())
+        _, task = _mk()
+        ok, fb = step(task)
         _check("P5: timeout no stdout força False", ok is False)
         _check("P5: feedback menciona timeout", "tempo limite" in fb or "timeout" in fb.lower())
         def py_killed_signal(code, args, timeout):
             return True, "", "Killed\n"
         step = make_sandbox_step(python_runner=py_killed_signal)
-        ok, fb = step(_mk())
+        _, task = _mk()
+        ok, fb = step(task)
         _check("P5: 'Killed' no stderr força False", ok is False)
         def py_normal_output(code, args, timeout):
             # Output contém "timeout" como palavra do domínio do problema
             return True, "The timeout value is 30 seconds.\n", ""
         step = make_sandbox_step(python_runner=py_normal_output)
-        ok, fb = step(_mk())
+        _, task = _mk()
+        ok, fb = step(task)
         _check("P5: 'timeout' como dado não é falso positivo", ok is True)
         def py_terminated_signal(code, args, timeout):
             return True, "", "Terminated\n"
         step = make_sandbox_step(python_runner=py_terminated_signal)
-        ok, fb = step(_mk())
+        _, task = _mk()
+        ok, fb = step(task)
         _check("P5: 'Terminated' no stderr força False", ok is False)
 
     finally:
