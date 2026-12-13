@@ -816,6 +816,7 @@ def _run_tests() -> int:
     import shutil
     import tempfile
     from pathlib import Path
+    from engine.tasks.sandbox_step import make_sandbox_step
 
     passed = 0
     failed = 0
@@ -969,7 +970,7 @@ def _run_tests() -> int:
         bridge = _FakeBridge(["não é json", "{invalido", "também inválido"])
         out = TaskRunner(store, bridge, _FakeValidator()).run(t.id)
         _check("plan inválido: FAILED", out.status == TaskStatus.FAILED)
-        _check("plan inválido: 3 chamadas bridge", len(bridge.calls) == 3)
+        _check("plan inválido: 3 chamadas bridge", len(bridge.calls) == 3, f"observadas: {len(bridge.calls)}")
         _check("plan inválido: erro registrado", len(out.errors) >= 1)
 
         # ---------- plan JSON sem 'files' 2x → FAILED ----------
