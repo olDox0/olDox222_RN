@@ -834,14 +834,14 @@ def _run_tests() -> int:
         from engine.tasks.model import TaskSpec
         from engine.tasks.store import TaskStore
 
-        def _mk(goal="soma", max_retries=2) -> tuple[TaskStore, Task]:
+        def _mk(goal="soma", max_retries=2, language="python") -> tuple[TaskStore, Task]:
             store = TaskStore(tmp / "tasks")
-            t = store.new(TaskSpec(goal=goal, max_retries=max_retries))
+            t = store.new(TaskSpec(goal=goal, max_retries=max_retries, language=language))
             return store, t
 
         # --- P1: marcadores vazados ---
         _PLAN_LEAKED_STOPGEN = (
-            '{"understanding": "x", "files": [{"path": "a.py", "action": "create", '
+            '{"understanding": "entendimento válido", "files": [{"path": "a.py", "action": "create", '
             '"purpose": "p"}], "risks": ["r"], "success_criteria": ["ok"]} '
             '| stopgen |'
         )
@@ -929,7 +929,7 @@ def _run_tests() -> int:
         _check("loop_inf: vazio aceita", not inf)
 
         # P3 integração: draft com while(1) sem break → retry
-        store, t = _mk()
+        store, t = _mk(language="c")
         _DRAFT_LOOP = "```c\nwhile(1) { i++; }\n```"
         _DRAFT_OK_C = "```c\nfor(int i=0; i<10; i++) { printf(\"%d\\n\", i); }\n```"
         _IMPL_OK_C = "```c\nint main(){ for(int i=0;i<10;i++) printf(\"%d\\n\",i); return 0; }\n```"
@@ -949,8 +949,8 @@ def _run_tests() -> int:
         _check("strip: limpo não muda", s == "plano limpo" and not had)
 
          # --- _has_leaked_markers unit ---
-        leak, found = _has_leaked_markers("algo | stopgen | aqui")
-        _check("detecta | stopgen |", leak and "| stopgen |" in found)
+        leak, found = _has_leaked_markers("algo [CRIATORES] aqui")
+        _check("detecta marcador [CRIATORES]", leak and "[CRIATORES]" in found)
         leak, found = _has_leaked_markers("plano\n[END]\n")
         _check("detecta [END] isolado", leak and "[END]" in found)
         leak, found = _has_leaked_markers("plano limpo sem nada")
