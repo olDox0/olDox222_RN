@@ -184,12 +184,15 @@ class WebServer:
                     with self._state_lock:
                         serving_thread_id = self._serving_thread_id
 
-                    if (
-                        serve_thread is not None
-                        and serve_thread.is_alive()
-                        and serving_thread_id is not None
+                    should_shutdown = (
+                        serving_thread_id is not None
                         and threading.get_ident() != serving_thread_id
-                    ):
+                        and (
+                            serve_thread is None
+                            or serve_thread.is_alive()
+                        )
+                    )
+                    if should_shutdown:
                         try:
                             srv.shutdown()
                         except Exception:
