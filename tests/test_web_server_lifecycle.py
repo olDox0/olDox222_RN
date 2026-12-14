@@ -33,7 +33,7 @@ class _FakeHTTPServer:
 
 
 def _make_web_server(monkeypatch, tmp_path, *, srv=None, serving_thread_id=None):
-    calls = []
+    calls = srv.calls if srv is not None else []
     instance = web_server.WebServer.__new__(web_server.WebServer)
     instance._state = web_server.WebServer.RUNNING if srv else web_server.WebServer.NEW
     instance._state_lock = threading.RLock()
@@ -128,3 +128,58 @@ def test_stop_before_start_closes_facade_once(monkeypatch, tmp_path):
 
     assert calls == ["facade.shutdown"]
     assert instance.state == web_server.WebServer.STOPPED
+
+
+def test_stop_waits_for_http_loop_before_shutdown(monkeypatch, tmp_path):
+    entered = threading.Event()
+    release = threading.Event()
+    facade_calls = []
+    original_serve_forever = web_server._ManagedThreadingHTTPServer.serve_forever
+
+    def delayed_serve_forever(srv, *args, **kwargs):
+        entered.set()
+        assert release.wait(2), "startup gate was not released"
+        return original_serve_forever(srv, *args, **kwargs)
+
+    monkeypatch.setattr(
+        web_server._ManagedThreadingHTTPServer,
+        "serve_forever",
+        delayed_serve_forever,
+    )
+    monkeypatch.setattr(web_server, "PID_FILE", tmp_path / "web_server.pid")
+    monkeypatch.setattr(web_server.logging, "basicConfig", lambda **kwargs: None)
+
+    class Facade(_FakeFacade):
+        def __init__(self):
+            super().__init__(facade_calls)
+
+    monkeypatch.setattr(web_server, "InferenceFacade", lambda **kwargs: Facade())
+
+    instance = web_server.WebServer(port=0, open_browser=False)
+    starter = threading.Thread(target=instance.start)
+    starter.start()
+
+    assert entered.wait(1), "serve_forever thread did not start"
+    assert instance.state == web_server.WebServer.STARTING
+
+    stopped = threading.Event()
+
+    def stop_server():
+        instance.stop()
+        stopped.set()
+
+    stopper = threading.Thread(target=stop_server)
+    stopper.start()
+    stopper.join(0.05)
+    assert stopper.is_alive(), "stop must wait for the HTTP loop readiness barrier"
+
+    release.set()
+    stopper.join(3)
+    starter.join(3)
+
+    assert not stopper.is_alive()
+    assert not starter.is_alive()
+    assert stopped.is_set()
+    assert instance.state == web_server.WebServer.STOPPED
+    assert facade_calls == ["facade.shutdown"]
+    assert not (tmp_path / "web_server.pid").exists()
