@@ -142,7 +142,12 @@ class WebServer:
                         "Falha ao encerrar InferenceFacade"
                     )
                 finally:
-                    PID_FILE.unlink(missing_ok=True)
+                    try:
+                        PID_FILE.unlink(missing_ok=True)
+                    except OSError:
+                        logging.getLogger("orn.web.server").exception(
+                            "Falha ao remover PID file"
+                        )
                     with self._state_lock:
                         self._state = self.STOPPED
 
