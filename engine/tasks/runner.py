@@ -832,7 +832,7 @@ def _run_tests() -> int:
 
     tmp = Path(tempfile.mkdtemp(prefix="orn_runner_test_"))
     try:
-        from engine.tasks.model import TaskSpec
+        from engine.tasks.model import TaskArtifact, TaskSpec
         from engine.tasks.store import TaskStore
 
         def _mk(goal="soma", max_retries=2, language="python") -> tuple[TaskStore, Task]:
@@ -1214,32 +1214,40 @@ def _run_tests() -> int:
         except Exception:
             _check("_ask: None levanta", True)
 
+        def _mk_sandbox_task() -> Task:
+            _, task = _mk()
+            code = "print('sandbox test')"
+            task.artifacts["implement"] = TaskArtifact(
+                phase="implement", content=code, code=code, lang="python"
+            )
+            return task
+
         # --- P5: defesa em profundidade contra timeout ---
         def py_timeout_signal(code, args, timeout):
             # Daemon reporta success=True mas stdout contém sinal de timeout
             return True, "algo\nErro: Execução excedeu o tempo limite (possível loop infinito).\n", ""
         step = make_sandbox_step(python_runner=py_timeout_signal)
-        _, task = _mk()
+        task = _mk_sandbox_task()
         ok, fb = step(task)
         _check("P5: timeout no stdout força False", ok is False)
         _check("P5: feedback menciona timeout", "tempo limite" in fb or "timeout" in fb.lower())
         def py_killed_signal(code, args, timeout):
             return True, "", "Killed\n"
         step = make_sandbox_step(python_runner=py_killed_signal)
-        _, task = _mk()
+        task = _mk_sandbox_task()
         ok, fb = step(task)
         _check("P5: 'Killed' no stderr força False", ok is False)
         def py_normal_output(code, args, timeout):
             # Output contém "timeout" como palavra do domínio do problema
             return True, "The timeout value is 30 seconds.\n", ""
         step = make_sandbox_step(python_runner=py_normal_output)
-        _, task = _mk()
+        task = _mk_sandbox_task()
         ok, fb = step(task)
         _check("P5: 'timeout' como dado não é falso positivo", ok is True)
         def py_terminated_signal(code, args, timeout):
             return True, "", "Terminated\n"
         step = make_sandbox_step(python_runner=py_terminated_signal)
-        _, task = _mk()
+        task = _mk_sandbox_task()
         ok, fb = step(task)
         _check("P5: 'Terminated' no stderr força False", ok is False)
 
