@@ -184,6 +184,7 @@ class WebServer:
                     with self._state_lock:
                         serving_thread_id = self._serving_thread_id
 
+                    shutdown_succeeded = False
                     should_shutdown = (
                         serving_thread_id is not None
                         and threading.get_ident() != serving_thread_id
@@ -195,17 +196,11 @@ class WebServer:
                     if should_shutdown:
                         try:
                             srv.shutdown()
+                            shutdown_succeeded = True
                         except Exception:
                             logging.getLogger("orn.web.server").exception(
                                 "Falha ao solicitar shutdown do loop HTTP"
                             )
-
-                    if (
-                        serve_thread is not None
-                        and serve_thread.is_alive()
-                        and threading.get_ident() != serving_thread_id
-                    ):
-                        serve_thread.join()
 
                     try:
                         # Com daemon_threads=False e block_on_close=True,
@@ -215,6 +210,21 @@ class WebServer:
                         logging.getLogger("orn.web.server").exception(
                             "Falha ao fechar o servidor HTTP"
                         )
+
+                    if (
+                        serve_thread is not None
+                        and serve_thread.is_alive()
+                        and threading.get_ident() != serving_thread_id
+                    ):
+                        # Em caso de falha no shutdown, server_close já fechou
+                        # o socket; não permita join indefinido do loop.
+                        serve_thread.join(
+                            timeout=None if shutdown_succeeded else 2.0
+                        )
+                        if serve_thread.is_alive():
+                            logging.getLogger("orn.web.server").error(
+                                "Loop HTTP ainda ativo após fechamento do socket"
+                            )
             finally:
                 self._srv = None
                 try:
