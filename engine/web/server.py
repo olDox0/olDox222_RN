@@ -21,6 +21,13 @@ PID_FILE = Path("web_server.pid")
 
 
 class WebServer:
+    """Orquestra HTTP + InferenceFacade e coordena seu ciclo de vida."""
+
+    NEW = "NEW"
+    RUNNING = "RUNNING"
+    STOPPING = "STOPPING"
+    STOPPED = "STOPPED"
+
     def __init__(
         self, *, prefer: str = "auto",
         port: int = WEB_PORT, open_browser: bool = True,
@@ -31,54 +38,146 @@ class WebServer:
         self.facade = InferenceFacade(prefer=prefer)
         self.cache = StreamCache()
         self._srv: ThreadingHTTPServer | None = None
+        self._state = self.NEW
+        self._state_lock = threading.RLock()
+        self._stop_lock = threading.Lock()
+        self._serving_thread_id: int | None = None
+        self._previous_sigterm = None
+        self._sigterm_installed = False
 
     @property
     def url(self) -> str:
         return f"http://{HOST}:{self.port}"
 
+    @property
+    def state(self) -> str:
+        with self._state_lock:
+            return self._state
+
     def start(self) -> None:
-        # Configura o log para mandar pro arquivo E pro terminal
         logging.basicConfig(
             level=logging.DEBUG,
             format='%(asctime)s [%(name)s] %(levelname)s: %(message)s',
             handlers=[
                 logging.FileHandler('web_server.log', mode='a', encoding='utf-8'),
-                logging.StreamHandler(sys.stdout)  # <--- Mostra no terminal
+                logging.StreamHandler(sys.stdout)
             ]
         )
         logger = logging.getLogger("orn.web.server")
         logger.info("--- Iniciando Servidor Web ---")
-        
-        handler_cls = functools.partial(
-            ORNHandler, facade=self.facade, cache=self.cache,
-        )
-        self._srv = ThreadingHTTPServer((HOST, self.port), handler_cls)
-        self._srv.socket.settimeout(1.0)
+
+        with self._state_lock:
+            if self._state != self.NEW:
+                raise RuntimeError(f"WebServer não pode iniciar no estado {self._state}")
+            handler_cls = functools.partial(
+                ORNHandler, facade=self.facade, cache=self.cache,
+            )
+            self._srv = ThreadingHTTPServer((HOST, self.port), handler_cls)
+            # Garante que server_close aguarde handlers ativos antes de liberar
+            # a fachada usada por eles.
+            self._srv.daemon_threads = False
+            self._srv.block_on_close = True
+            self._srv.socket.settimeout(1.0)
+            self._state = self.RUNNING
+            self._serving_thread_id = threading.get_ident()
+
         PID_FILE.write_text(str(os.getpid()))
         print(f"[WEB] Interface ORN em: {self.url}", flush=True)
         print(f"[WEB] Modo: {self.facade.mode}  PID={os.getpid()}", flush=True)
-        
+
         if self.open_browser:
             threading.Timer(0.8, lambda: webbrowser.open(self.url)).start()
+
+        self._install_sigterm_handler()
         try:
             self._srv.serve_forever()
         except KeyboardInterrupt:
-            print("\n[WEB] Encerrando...", flush=True)
+            print("\\n[WEB] Encerrando...", flush=True)
         finally:
+            self._restore_sigterm_handler()
+            # serve_forever já terminou; stop() reconhecerá a thread servidora
+            # e não chamará shutdown() sobre si mesma.
             self.stop()
 
     def stop(self) -> None:
-        if self._srv is not None:
+        """Interrompe HTTP, drena handlers e fecha a fachada exatamente uma vez."""
+        with self._stop_lock:
+            with self._state_lock:
+                if self._state == self.STOPPED:
+                    return
+                if self._state == self.STOPPING:
+                    return
+                self._state = self.STOPPING
+                srv = self._srv
+                serving_thread_id = self._serving_thread_id
+
             try:
-                self._srv.server_close()
-            except Exception:
-                pass
-            self._srv = None
+                if srv is not None:
+                    # BaseServer.shutdown() deve ser chamado por uma thread
+                    # diferente daquela que executa serve_forever().
+                    if (
+                        serving_thread_id is not None
+                        and threading.get_ident() != serving_thread_id
+                    ):
+                        try:
+                            srv.shutdown()
+                        except Exception:
+                            logging.getLogger("orn.web.server").exception(
+                                "Falha ao solicitar shutdown do loop HTTP"
+                            )
+                    try:
+                        # Com daemon_threads=False e block_on_close=True,
+                        # aguarda os handlers ativos terminarem.
+                        srv.server_close()
+                    except Exception:
+                        logging.getLogger("orn.web.server").exception(
+                            "Falha ao fechar o servidor HTTP"
+                        )
+            finally:
+                self._srv = None
+                try:
+                    self.facade.shutdown()
+                except Exception:
+                    logging.getLogger("orn.web.server").exception(
+                        "Falha ao encerrar InferenceFacade"
+                    )
+                finally:
+                    PID_FILE.unlink(missing_ok=True)
+                    with self._state_lock:
+                        self._state = self.STOPPED
+
+    def _install_sigterm_handler(self) -> None:
+        """Converte SIGTERM em encerramento gracioso sem bloquear o signal handler."""
+        if threading.current_thread() is not threading.main_thread():
+            return
         try:
-            self.facade.shutdown()
-        except Exception:
+            import signal
+
+            self._previous_sigterm = signal.getsignal(signal.SIGTERM)
+
+            def _handle_sigterm(_signum, _frame):
+                threading.Thread(
+                    target=self.stop,
+                    name="orn-web-stop",
+                    daemon=True,
+                ).start()
+
+            signal.signal(signal.SIGTERM, _handle_sigterm)
+            self._sigterm_installed = True
+        except (ValueError, OSError):
+            # Execução embutida em thread secundária ou plataforma sem suporte.
+            self._sigterm_installed = False
+
+    def _restore_sigterm_handler(self) -> None:
+        if not self._sigterm_installed:
+            return
+        try:
+            import signal
+            signal.signal(signal.SIGTERM, self._previous_sigterm)
+        except (ValueError, OSError):
             pass
-        PID_FILE.unlink(missing_ok=True)
+        finally:
+            self._sigterm_installed = False
 
     def _start_bg(self, args: list[str]) -> None:
         import subprocess
@@ -93,7 +192,6 @@ class WebServer:
         )
         log_file.close()
         print("[WEB] Iniciado em background. Log: web_server.log")
-
 
 def _bind(*args, facade: InferenceFacade, cache: StreamCache, **kwargs):
     """Injeta dependências no handler sem herdar (evita global)."""
