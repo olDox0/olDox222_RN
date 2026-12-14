@@ -180,6 +180,10 @@ class WebServer:
                     ):
                         serve_ready.wait()
 
+                    # O thread define seu ID ao iniciar; atualize após a barreira.
+                    with self._state_lock:
+                        serving_thread_id = self._serving_thread_id
+
                     if (
                         serve_thread is not None
                         and serve_thread.is_alive()
