@@ -40,6 +40,8 @@ def _make_web_server(monkeypatch, tmp_path, *, srv=None, serving_thread_id=None)
     instance._stop_lock = threading.Lock()
     instance._srv = srv
     instance._serving_thread_id = serving_thread_id
+    instance._serve_thread = None
+    instance._serve_ready = threading.Event()
     instance.facade = _FakeFacade(calls)
     instance._previous_sigterm = None
     instance._sigterm_installed = False
