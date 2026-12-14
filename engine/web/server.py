@@ -92,7 +92,7 @@ class WebServer:
         try:
             self._srv.serve_forever()
         except KeyboardInterrupt:
-            print("\\n[WEB] Encerrando...", flush=True)
+            print("\n[WEB] Encerrando...", flush=True)
         finally:
             self._restore_sigterm_handler()
             # serve_forever já terminou; stop() reconhecerá a thread servidora
