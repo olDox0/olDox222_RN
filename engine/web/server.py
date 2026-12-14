@@ -20,10 +20,24 @@ WEB_PORT = 8372
 PID_FILE = Path("web_server.pid")
 
 
+class _ManagedThreadingHTTPServer(ThreadingHTTPServer):
+    """HTTP server que sinaliza quando serve_forever entrou efetivamente no loop."""
+
+    def __init__(self, *args, **kwargs):
+        self.serve_ready = threading.Event()
+        super().__init__(*args, **kwargs)
+
+    def service_actions(self) -> None:
+        # Este hook só é chamado de dentro do loop serve_forever.
+        self.serve_ready.set()
+        super().service_actions()
+
+
 class WebServer:
     """Orquestra HTTP + InferenceFacade e coordena seu ciclo de vida."""
 
     NEW = "NEW"
+    STARTING = "STARTING"
     RUNNING = "RUNNING"
     STOPPING = "STOPPING"
     STOPPED = "STOPPED"
@@ -37,11 +51,14 @@ class WebServer:
         self.open_browser = open_browser
         self.facade = InferenceFacade(prefer=prefer)
         self.cache = StreamCache()
-        self._srv: ThreadingHTTPServer | None = None
+        self._srv: _ManagedThreadingHTTPServer | None = None
         self._state = self.NEW
         self._state_lock = threading.RLock()
         self._stop_lock = threading.Lock()
         self._serving_thread_id: int | None = None
+        self._serve_thread: threading.Thread | None = None
+        self._serve_ready = threading.Event()
+        self._serve_error: BaseException | None = None
         self._previous_sigterm = None
         self._sigterm_installed = False
 
@@ -72,32 +89,71 @@ class WebServer:
             handler_cls = functools.partial(
                 ORNHandler, facade=self.facade, cache=self.cache,
             )
-            self._srv = ThreadingHTTPServer((HOST, self.port), handler_cls)
-            # Garante que server_close aguarde handlers ativos antes de liberar
-            # a fachada usada por eles.
+            self._srv = _ManagedThreadingHTTPServer((HOST, self.port), handler_cls)
             self._srv.daemon_threads = False
             self._srv.block_on_close = True
             self._srv.socket.settimeout(1.0)
-            self._state = self.RUNNING
-            self._serving_thread_id = threading.get_ident()
+            self._serve_ready = self._srv.serve_ready
+            self._state = self.STARTING
+            self._serve_thread = threading.Thread(
+                target=self._serve_loop,
+                name="orn-web-http",
+                daemon=False,
+            )
+            # Inicie enquanto o lock ainda impede stop() de observar um thread
+            # criado, mas ainda não iniciado.
+            try:
+                self._serve_thread.start()
+            except BaseException:
+                self._serve_ready.set()
+                raise
 
-        PID_FILE.write_text(str(os.getpid()))
-        print(f"[WEB] Interface ORN em: {self.url}", flush=True)
-        print(f"[WEB] Modo: {self.facade.mode}  PID={os.getpid()}", flush=True)
-
-        if self.open_browser:
-            threading.Timer(0.8, lambda: webbrowser.open(self.url)).start()
-
-        self._install_sigterm_handler()
         try:
-            self._srv.serve_forever()
+            # A prontidão só é sinalizada por service_actions(), dentro de
+            # serve_forever; não existe mais janela para shutdown antes do loop.
+            self._serve_ready.wait()
+            if self._serve_error is not None:
+                raise RuntimeError("Loop HTTP falhou durante a inicialização") from self._serve_error
+
+            with self._state_lock:
+                should_publish = self._state == self.STARTING
+                if should_publish:
+                    self._state = self.RUNNING
+
+            if should_publish:
+                self._install_sigterm_handler()
+                PID_FILE.write_text(str(os.getpid()))
+                print(f"[WEB] Interface ORN em: {self.url}", flush=True)
+                print(f"[WEB] Modo: {self.facade.mode}  PID={os.getpid()}", flush=True)
+
+                if self.open_browser:
+                    threading.Timer(0.8, lambda: webbrowser.open(self.url)).start()
+
+            self._serve_thread.join()
+            if self._serve_error is not None:
+                raise RuntimeError("Loop HTTP terminou com erro") from self._serve_error
         except KeyboardInterrupt:
             print("\n[WEB] Encerrando...", flush=True)
         finally:
             self._restore_sigterm_handler()
-            # serve_forever já terminou; stop() reconhecerá a thread servidora
-            # e não chamará shutdown() sobre si mesma.
             self.stop()
+
+    def _serve_loop(self) -> None:
+        srv = self._srv
+        if srv is None:
+            self._serve_ready.set()
+            return
+        self._serving_thread_id = threading.get_ident()
+        try:
+            srv.serve_forever()
+        except BaseException as exc:
+            self._serve_error = exc
+            logging.getLogger("orn.web.server").exception(
+                "Falha no loop HTTP"
+            )
+        finally:
+            # Também libera stop() se o loop falhar antes do primeiro ciclo.
+            self._serve_ready.set()
 
     def stop(self) -> None:
         """Interrompe HTTP, drena handlers e fecha a fachada exatamente uma vez."""
@@ -110,13 +166,24 @@ class WebServer:
                 self._state = self.STOPPING
                 srv = self._srv
                 serving_thread_id = self._serving_thread_id
+                serve_thread = self._serve_thread
+                serve_ready = self._serve_ready
 
             try:
                 if srv is not None:
-                    # BaseServer.shutdown() deve ser chamado por uma thread
-                    # diferente daquela que executa serve_forever().
+                    # Se start() ainda está iniciando o loop, aguarde o sinal
+                    # emitido dentro de service_actions ou o encerramento por erro.
                     if (
-                        serving_thread_id is not None
+                        serve_thread is not None
+                        and serve_thread.is_alive()
+                        and not serve_ready.is_set()
+                    ):
+                        serve_ready.wait()
+
+                    if (
+                        serve_thread is not None
+                        and serve_thread.is_alive()
+                        and serving_thread_id is not None
                         and threading.get_ident() != serving_thread_id
                     ):
                         try:
@@ -125,6 +192,14 @@ class WebServer:
                             logging.getLogger("orn.web.server").exception(
                                 "Falha ao solicitar shutdown do loop HTTP"
                             )
+
+                    if (
+                        serve_thread is not None
+                        and serve_thread.is_alive()
+                        and threading.get_ident() != serving_thread_id
+                    ):
+                        serve_thread.join()
+
                     try:
                         # Com daemon_threads=False e block_on_close=True,
                         # aguarda os handlers ativos terminarem.
@@ -170,7 +245,6 @@ class WebServer:
             signal.signal(signal.SIGTERM, _handle_sigterm)
             self._sigterm_installed = True
         except (ValueError, OSError):
-            # Execução embutida em thread secundária ou plataforma sem suporte.
             self._sigterm_installed = False
 
     def _restore_sigterm_handler(self) -> None:
@@ -197,6 +271,7 @@ class WebServer:
         )
         log_file.close()
         print("[WEB] Iniciado em background. Log: web_server.log")
+
 
 def _bind(*args, facade: InferenceFacade, cache: StreamCache, **kwargs):
     """Injeta dependências no handler sem herdar (evita global)."""
