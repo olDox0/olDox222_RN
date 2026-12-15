@@ -52,8 +52,7 @@ nppBackup/
 pytest_temp_dir/
 recovery_zone/
 regression_tests/canon/
-telemetry/
-telemetry/
+/telemetry/
 test1.py
 tmp/
 token.json

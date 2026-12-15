@@ -1,0 +1,87 @@
+# -*- coding: utf-8 -*-
+"""Fix: _tcp_query precisa importar socket/json no próprio escopo."""
+import re, shutil, subprocess, sys, time
+from pathlib import Path
+
+HANDLER = Path(r"C:\Users\Victor Alexandre\Documents\Sysutils_proj\doxcom_sys\transport\orn_server_handler.py")
+src = HANDLER.read_text(encoding="utf-8")
+
+# Substitui o método _tcp_query inteiro por versão com imports locais corretos
+OLD_METHOD = '''    def _tcp_query(self, payload: bytes, timeout_s: float) -> dict | None:
+        """Cliente TCP mínimo para orn-server (reimplementa server_client._raw_query)."""
+        HOST, PORT = "127.0.0.1", 8371
+        try:
+            with _socket.socket(_socket.AF_INET, _socket.SOCK_STREAM) as s:
+                s.settimeout(timeout_s)
+                s.connect((HOST, PORT))
+                s.sendall(payload)
+                s.shutdown(_socket.SHUT_WR)
+                chunks = []
+                while True:
+                    chunk = s.recv(65536)
+                    if not chunk:
+                        break
+                    chunks.append(chunk)
+                raw = b"".join(chunks)
+                if not raw:
+                    return None
+                import json as _j
+                return _j.loads(raw.decode("utf-8", errors="replace"))
+        except _socket.timeout:
+            raise TimeoutError(f"orn-server timeout após {timeout_s}s")
+        except ConnectionRefusedError:
+            return None
+        except Exception:
+            raise'''
+
+NEW_METHOD = '''    def _tcp_query(self, payload: bytes, timeout_s: float):
+        """Cliente TCP mínimo para orn-server (reimplementa server_client._raw_query)."""
+        import socket, json  # imports locais — método roda em thread separada
+        HOST, PORT = "127.0.0.1", 8371
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+                s.settimeout(timeout_s)
+                s.connect((HOST, PORT))
+                s.sendall(payload)
+                s.shutdown(socket.SHUT_WR)
+                chunks = []
+                while True:
+                    chunk = s.recv(65536)
+                    if not chunk:
+                        break
+                    chunks.append(chunk)
+                raw = b"".join(chunks)
+                if not raw:
+                    return None
+                return json.loads(raw.decode("utf-8", errors="replace"))
+        except socket.timeout:
+            raise TimeoutError(f"orn-server timeout após {timeout_s}s")
+        except ConnectionRefusedError:
+            return None
+        except Exception:
+            raise'''
+
+if OLD_METHOD not in src:
+    print("❌ método _tcp_query não encontrado — já foi patcheado?")
+    # tenta encontrar versão parcial
+    if "def _tcp_query" in src:
+        print("   → método existe mas com conteúdo diferente; abortando para não corromper")
+    sys.exit(1)
+
+bak = HANDLER.with_suffix(f".bak_{time.strftime('%Y%m%d_%H%M%S')}")
+shutil.copy2(HANDLER, bak)
+src = src.replace(OLD_METHOD, NEW_METHOD, 1)
+HANDLER.write_text(src, encoding="utf-8")
+print("[1] _tcp_query corrigido (imports locais socket/json)")
+
+# Validação
+r = subprocess.run([sys.executable, "-m", "py_compile", str(HANDLER)], capture_output=True, text=True)
+print(f"[2] py_compile: {'OK' if r.returncode == 0 else r.stderr}")
+
+r2 = subprocess.run([sys.executable, "-c", "from doxcom_sys.transport.orn_server_handler import OrnServerHandler; print('OK')"],
+                    capture_output=True, text=True)
+print(f"[2] import handler: {'OK' if r2.returncode == 0 else r2.stderr[:200]}")
+
+ok = r.returncode == 0 and r2.returncode == 0
+print("\n✅ F2 corrigida — reinicie o servidor doxnet" if ok else "❌ falhas")
+sys.exit(0 if ok else 1)
