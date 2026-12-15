@@ -157,3 +157,6 @@ native/_reloadstate_*/
 *.kv
 test_a_ctx.py
 engine/_cacheflag_*/
+s.json
+r.txt
+req_manual.txt
