@@ -441,3 +441,12 @@ Nenhum código deve ser refatorado antes de RH-00 e do ADR de RH-01. O desenho a
 - Normalização booleana distingue explicitamente off/disable/disabled de ausência (none/null); preserva false em configurações como flash attention.
 - Ainda não há garantia de precedência unificada para todos os campos de BridgeConfig nem exposição completa das origens no CLI. O diagnóstico de seleção não substitui validação de formato GGUF ou compatibilidade de runtime.
 - Validação automatizada e de integração reservada para RH-QA; não executada nesta rodada.
+
+
+### RH-R3 — continuação (2026-12-21)
+
+- BridgeConfig registra snapshot da origem do caminho selecionado na construção; stats inclui model_selection.
+- Caminho explícito não padrão continua tendo precedência sobre o catálogo. Um caminho explicitamente igual ao default ainda é indistinguível do default implícito.
+- verify_entry rejeita diretórios e arquivos vazios e reporta falha de leitura do checksum.
+- Não há ainda proveniência completa dos demais campos, validação de cabeçalho GGUF ou detecção de ISA nesta rodada. Gate permanece aberto.
+- Testes não executados; validação reservada para RH-QA.
