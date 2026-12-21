@@ -750,17 +750,24 @@ def _serve(host: str, port: int) -> None:
         srv.settimeout(1.0)          # ← ESSENCIAL: desbloqueia a cada 1s
         print(f"[SERVER] Ouvindo em {host}:{port}", flush=True)
 
-        while not _shutdown_event.is_set():
-            try:
-                conn, addr = srv.accept()
-            except socket.timeout:
-                continue              # ← verifica _shutdown_event e volta
-            except OSError:
-                break
-            workers = {worker for worker in workers if worker.is_alive()}
-            worker = threading.Thread(target=_handle, args=(conn,), daemon=True)
-            workers.add(worker)
-            worker.start()
+        try:
+            while not _shutdown_event.is_set():
+                try:
+                    conn, addr = srv.accept()
+                except socket.timeout:
+                    continue
+                except OSError:
+                    break
+                if _shutdown_event.is_set():
+                    conn.close()
+                    break
+                workers = {worker for worker in workers if worker.is_alive()}
+                worker = threading.Thread(target=_handle, args=(conn,), daemon=True)
+                workers.add(worker)
+                worker.start()
+        except KeyboardInterrupt:
+            _shutdown_event.set()
+            print("\n[SRV] Interrupcao solicitada; drenando handlers.", flush=True)
 
     # Não liberar o modelo enquanto uma requisição ainda usa seus recursos.
     for worker in workers:
@@ -815,12 +822,22 @@ class ServerCLI:
         elif args[0] == "status":
             self._status()
         elif args[0] == "ask":
-            prompt = " ".join(args[1:]) if len(args) > 1 else ""
+            parts = list(args[1:])
             tokens = 128
-            if "--tokens" in args:
-                idx = args.index("--tokens")
-                tokens = int(args[idx + 1]) if idx + 1 < len(args) else 128
-            self._ask(prompt, tokens)
+            if "--tokens" in parts:
+                idx = parts.index("--tokens")
+                if idx + 1 >= len(parts):
+                    print("[ERRO] --tokens requer um inteiro positivo.")
+                    return
+                try:
+                    tokens = int(parts[idx + 1])
+                    if tokens <= 0:
+                        raise ValueError
+                except ValueError:
+                    print("[ERRO] --tokens requer um inteiro positivo.")
+                    return
+                del parts[idx:idx + 2]
+            self._ask(" ".join(parts), tokens)
         else:
             self._help()
 
@@ -953,11 +970,14 @@ class ServerCLI:
             if os.name == "nt":
                 # Windows: SIGTERM nao existe — usa taskkill
                 import subprocess
-                subprocess.run(
+                result = subprocess.run(
                     ["taskkill", "/PID", str(pid), "/F"],
                     check=False,
                     capture_output=True,
                 )
+                if result.returncode != 0:
+                    print(f"[STOP] taskkill falhou para PID {pid} (codigo {result.returncode}).")
+                    return
             else:
                 import signal as _signal
                 os.kill(pid, _signal.SIGTERM)
@@ -965,7 +985,9 @@ class ServerCLI:
             print(f"[STOP] Sinal enviado para PID {pid}.")
         except (ProcessLookupError, PermissionError) as e:
             print(f"[STOP] Processo {pid} nao encontrado ou sem permissao: {e}")
-        finally:
+        # O servidor remove seu PID ao concluir o shutdown. No Windows,
+        # taskkill /F encerra o processo sem executar esse cleanup.
+        if os.name == "nt":
             PID_FILE.unlink(missing_ok=True)
 
     def status_snapshot(self) -> dict[str, Any] | None:
