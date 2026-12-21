@@ -267,8 +267,13 @@ def verify_entry(alias: str) -> tuple[bool, str]:
         return False, "entrada sem campo 'path'"
 
     p = Path(raw)
-    if not p.exists():
-        return False, f"arquivo ausente: {p}"
+    try:
+        if not p.is_file():
+            return False, f"arquivo ausente ou inválido: {p}"
+        if p.stat().st_size == 0:
+            return False, f"arquivo vazio: {p}"
+    except OSError as exc:
+        return False, f"arquivo inacessível: {p} ({exc})"
 
     cache = load_local_cache()
     cached = cache.get("models", {}).get(alias, {})
@@ -276,7 +281,10 @@ def verify_entry(alias: str) -> tuple[bool, str]:
     if not cached_hash:
         return True, f"arquivo presente ({_size_mb(p)} MB), sem hash registrado"
 
-    actual = _sha256_of(p)
+    try:
+        actual = _sha256_of(p)
+    except OSError as exc:
+        return False, f"falha ao ler arquivo: {p} ({exc})"
     if actual != cached_hash:
         return False, f"sha256 divergente (esperado {cached_hash[:12]}..., obtido {actual[:12]}...)"
 
