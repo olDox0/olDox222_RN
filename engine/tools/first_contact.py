@@ -75,22 +75,24 @@ def _check_llama_cpp(issues: list[str]) -> None:
 
 
 def _check_model(issues: list[str]) -> None:
-    """Modelo .gguf deve existir no path padrão."""
-    from engine.core.llm_bridge import BridgeConfig   # noqa: PLC0415
+    """Inspeciona o arquivo selecionado sem carregar o modelo."""
+    from engine.core.llm_bridge import BridgeConfig
     cfg = BridgeConfig()
-    if not cfg.model_path.exists():
-        issues.append(
-            f"Modelo não encontrado: {cfg.model_path}\n"
-            "     Baixar versão Q2_K para ultra-performance (N2808)\n"
-            "     Arquivo: qwen2.5-coder-0.5b-instruct-q2_k.gguf\n"
-        )
-    else:
-        size_mb = cfg.model_path.stat().st_size / (1024 * 1024)
-        if size_mb < 100:
-            issues.append(
-                f"Modelo suspeito: {cfg.model_path.name} tem apenas {size_mb:.0f}MB.\n"
-                "     Arquivo pode estar corrompido ou incompleto."
-            )
+    path = cfg.model_path
+    try:
+        if not path.is_file():
+            issues.append(f"Modelo ausente ou não é arquivo: {path}. "
+                          "Confira a seleção com `orn models list` e `orn models use`.")
+            return
+        size = path.stat().st_size
+    except OSError as exc:
+        issues.append(f"Não foi possível inspecionar o modelo {path}: {exc}")
+        return
+    if size == 0:
+        issues.append(f"Modelo vazio: {path}. Verifique o arquivo com `orn models verify`.")
+    elif size < 100 * 1024 * 1024:
+        issues.append(f"Modelo pequeno ({size} bytes): {path}. "
+                      "Pode estar incompleto; confira com `orn models verify`.")
 
 
 def _check_click(issues: list[str]) -> None:
