@@ -1,0 +1,233 @@
+[33mcommit 58f9cbbe1ac5031f142f21f19b1fbff66f2652d0[m
+Author:     olDox333 <36578639+olDox0@users.noreply.github.com>
+AuthorDate: Sun Nov 29 16:36:57 2026 -0300
+Commit:     olDox333 <36578639+olDox0@users.noreply.github.com>
+CommitDate: Sun Nov 29 16:36:57 2026 -0300
+
+    Add Executive facade ownership and inference tests
+
+[1mdiff --git a/tests/test_executive_inference_facade.py b/tests/test_executive_inference_facade.py[m
+[1mnew file mode 100644[m
+[1mindex 0000000..67a3a81[m
+[1m--- /dev/null[m
+[1m+++ b/tests/test_executive_inference_facade.py[m
+[36m@@ -0,0 +1,219 @@[m
+[32m+[m[32mfrom __future__ import annotations[m
+[32m+[m
+[32m+[m[32mimport sys[m
+[32m+[m[32mimport types[m
+[32m+[m[32mfrom pathlib import Path[m
+[32m+[m
+[32m+[m[32mimport pytest[m
+[32m+[m
+[32m+[m[32msys.modules.setdefault([m
+[32m+[m[32m    "engine.telemetry.forensic",[m
+[32m+[m[32m    types.SimpleNamespace(emit_forensic_log=lambda *args, **kwargs: None),[m
+[32m+[m[32m)[m
+[32m+[m
+[32m+[m[32mimport engine.core.executive as executive_module[m
+[32m+[m[32mfrom engine.core.executive import SiCDoxExecutive[m
+[32m+[m
+[32m+[m
+[32m+[m[32mclass FakeFacade:[m
+[32m+[m[32m    def __init__(self, output: str = "resposta", status: dict | None = None) -> None:[m
+[32m+[m[32m        self.output = output[m
+[32m+[m[32m        self.status_payload = status or {[m
+[32m+[m[32m            "facade_mode": "direct",[m
+[32m+[m[32m            "bridge_stats": {"model_loaded": True, "context": {"turns": 2}},[m
+[32m+[m[32m        }[m
+[32m+[m[32m        self.ask_calls: list[tuple[str, dict]] = [][m
+[32m+[m[32m        self.clear_calls = 0[m
+[32m+[m[32m        self.shutdown_calls = 0[m
+[32m+[m
+[32m+[m[32m    def ask(self, prompt: str, **kwargs) -> str:[m
+[32m+[m[32m        self.ask_calls.append((prompt, kwargs))[m
+[32m+[m[32m        return self.output[m
+[32m+[m
+[32m+[m[32m    def clear_context(self) -> None:[m
+[32m+[m[32m        self.clear_calls += 1[m
+[32m+[m
+[32m+[m[32m    def status(self) -> dict:[m
+[32m+[m[32m        return self.status_payload[m
+[32m+[m
+[32m+[m[32m    def shutdown(self) -> None:[m
+[32m+[m[32m        self.shutdown_calls += 1[m
+[32m+[m
+[32m+[m
+[32m+[m[32mclass FakeBoard:[m
+[32m+[m[32m    def __init__(self) -> None:[m
+[32m+[m[32m        self.open = False[m
+[32m+[m[32m        self.drafts = [][m
+[32m+[m
+[32m+[m[32m    def open_session(self, _prompt: str) -> None:[m
+[32m+[m[32m        self.open = True[m
+[32m+[m
+[32m+[m[32m    def post_draft(self, **draft) -> None:[m
+[32m+[m[32m        self.drafts.append(draft)[m
+[32m+[m
+[32m+[m[32m    def build_synthesis_block(self, compact: bool = True) -> str:[m
+[32m+[m[32m        assert compact is True[m
+[32m+[m[32m        return "Síntese da lousa. " * 30[m
+[32m+[m
+[32m+[m[32m    def get_code_snippet(self) -> tuple[str, str]:[m
+[32m+[m[32m        return "", ""[m
+[32m+[m
+[32m+[m[32m    def session_info(self) -> dict:[m
+[32m+[m[32m        return {"open": self.open, "draft_count": len(self.drafts)}[m
+[32m+[m
+[32m+[m[32m    def close_session(self) -> None:[m
+[32m+[m[32m        self.open = False[m
+[32m+[m
+[32m+[m
+[32m+[m[32mclass FakeValidator:[m
+[32m+[m[32m    def validar_output(self, _output: str) -> tuple[bool, str]:[m
+[32m+[m[32m        return True, ""[m
+[32m+[m
+[32m+[m
+[32m+[m[32mdef test_executive_think_uses_facade_and_preserves_hints(monkeypatch) -> None:[m
+[32m+[m[32m    facade = FakeFacade()[m
+[32m+[m[32m    board = FakeBoard()[m
+[32m+[m[32m    validator = FakeValidator()[m
+[32m+[m[32m    hook_calls = {}[m
+[32m+[m
+[32m+[m[32m    executive = SiCDoxExecutive(persistent=False, facade=facade)[m
+[32m+[m[32m    monkeypatch.setattr(executive, "_get_board", lambda: board)[m
+[32m+[m[32m    monkeypatch.setattr(executive, "_get_validator", lambda: validator)[m
+[32m+[m[32m    monkeypatch.setattr(executive, "_get_drawer_router", lambda: None)[m
+[32m+[m
+[32m+[m[32m    def fake_code_hook(output: str, **kwargs) -> str:[m
+[32m+[m[32m        hook_calls.update(kwargs)[m
+[32m+[m[32m        return output[m
+[32m+[m
+[32m+[m[32m    monkeypatch.setattr(executive_module, "apply_code_hook", fake_code_hook)[m
+[32m+[m
+[32m+[m[32m    result = executive._run_think([m
+[32m+[m[32m        "responda de forma objetiva",[m
+[32m+[m[32m        {"drawer_first": False, "max_tokens": 37},[m
+[32m+[m[32m    )[m
+[32m+[m
+[32m+[m[32m    assert result.success is True[m
+[32m+[m[32m    assert result.output == "resposta"[m
+[32m+[m[32m    assert len(facade.ask_calls) == 1[m
+[32m+[m[32m    prompt, request = facade.ask_calls[0][m
+[32m+[m[32m    assert prompt == "responda de forma objetiva"[m
+[32m+[m[32m    assert request["max_tokens"] == 37[m
+[32m+[m[32m    assert request["token_hint"] == 64[m
+[32m+[m[32m    assert "Síntese da lousa" in request["system_hint"][m
+[32m+[m[32m    assert hook_calls["bridge"] is facade[m
+[32m+[m[32m    assert facade.clear_calls == 1[m
+[32m+[m[32m    assert board.open is False[m
+[32m+[m[32m    assert not hasattr(executive, "_infer_queue")[m
+[32m+[m
+[32m+[m
+[32m+[m[32mdef test_executive_creates_one_facade_lazily_and_closes_owned_facade([m
+[32m+[m[32m    monkeypatch,[m
+[32m+[m[32m) -> None:[m
+[32m+[m[32m    import engine.api.facade as facade_module[m
+[32m+[m
+[32m+[m[32m    created = [][m
+[32m+[m[32m    marker = FakeFacade()[m
+[32m+[m
+[32m+[m[32m    def make_facade(*, prefer: str):[m
+[32m+[m[32m        assert prefer == "auto"[m
+[32m+[m[32m        created.append(marker)[m
+[32m+[m[32m        return marker[m
+[32m+[m
+[32m+[m[32m    monkeypatch.setattr(facade_module, "InferenceFacade", make_facade)[m
+[32m+[m[32m    executive = SiCDoxExecutive(persistent=False)[m
+[32m+[m
+[32m+[m[32m    assert executive._facade is None[m
+[32m+[m[32m    assert executive._get_facade() is marker[m
+[32m+[m[32m    assert executive._get_facade() is marker[m
+[32m+[m[32m    assert len(created) == 1[m
+[32m+[m
+[32m+[m[32m    executive.shutdown(force=True)[m
+[32m+[m
+[32m+[m[32m    assert marker.shutdown_calls == 1[m
+[32m+[m[32m    assert executive._facade is None[m
+[32m+[m
+[32m+[m
+[32m+[m[32mdef test_executive_does_not_close_injected_facade_even_when_forced() -> None:[m
+[32m+[m[32m    facade = FakeFacade()[m
+[32m+[m[32m    executive = SiCDoxExecutive(persistent=False, facade=facade)[m
+[32m+[m
+[32m+[m[32m    executive.shutdown(force=True)[m
+[32m+[m
+[32m+[m[32m    assert facade.shutdown_calls == 0[m
+[32m+[m[32m    assert executive._facade is facade[m
+[32m+[m
+[32m+[m
+[32m+[m[32mdef test_persistent_executive_requires_force_to_close_owned_facade(monkeypatch) -> None:[m
+[32m+[m[32m    import engine.api.facade as facade_module[m
+[32m+[m
+[32m+[m[32m    facade = FakeFacade()[m
+[32m+[m[32m    monkeypatch.setattr([m
+[32m+[m[32m        facade_module,[m
+[32m+[m[32m        "InferenceFacade",[m
+[32m+[m[32m        lambda **_kwargs: facade,[m
+[32m+[m[32m    )[m
+[32m+[m[32m    executive = SiCDoxExecutive(persistent=True)[m
+[32m+[m[32m    executive._get_facade()[m
+[32m+[m
+[32m+[m[32m    executive.shutdown()[m
+[32m+[m[32m    assert facade.shutdown_calls == 0[m
+[32m+[m
+[32m+[m[32m    executive.shutdown(force=True)[m
+[32m+[m[32m    assert facade.shutdown_calls == 1[m
+[32m+[m
+[32m+[m
+[32m+[m[32mdef test_bridge_stats_preserves_direct_bridge_stats_shape() -> None:[m
+[32m+[m[32m    expected = {"model_loaded": True, "context": {"turns": 2}}[m
+[32m+[m[32m    facade = FakeFacade([m
+[32m+[m[32m        status={"facade_mode": "direct", "bridge_stats": expected}[m
+[32m+[m[32m    )[m
+[32m+[m[32m    executive = SiCDoxExecutive(facade=facade)[m
+[32m+[m
+[32m+[m[32m    assert executive.bridge_stats() == expected[m
+[32m+[m
+[32m+[m
+[32m+[m[32mdef test_bridge_stats_reports_remote_server_ownership() -> None:[m
+[32m+[m[32m    facade = FakeFacade([m
+[32m+[m[32m        status={[m
+[32m+[m[32m            "facade_mode": "server",[m
+[32m+[m[32m            "server_status": "online",[m
+[32m+[m[32m            "server_requests": 4,[m
+[32m+[m[32m            "server_uptime_s": 10,[m
+[32m+[m[32m            "ai_perf": {"infer_calls": 3},[m
+[32m+[m[32m        }[m
+[32m+[m[32m    )[m
+[32m+[m[32m    executive = SiCDoxExecutive(facade=facade)[m
+[32m+[m
+[32m+[m[32m    status = executive.bridge_stats()[m
+[32m+[m
+[32m+[m[32m    assert status["model_loaded"] is True[m
+[32m+[m[32m    assert status["backend"] == "server"[m
+[32m+[m[32m    assert status["configuration_owner"] == "server"[m
+[32m+[m[32m    assert status["server_requests"] == 4[m
+[32m+[m
+[32m+[m
+[32m+[m[32mdef test_audit_uses_facade_instead_of_server_client_or_bridge([m
+[32m+[m[32m    monkeypatch, tmp_path: Path[m
+[32m+[m[32m) -> None:[m
+[32m+[m[32m    source = tmp_path / "sample.py"[m
+[32m+[m[32m    source.write_text("value = 1\n", encoding="utf-8")[m
+[32m+[m[32m    facade = FakeFacade(output="auditoria")[m
+[32m+[m[32m    executive = SiCDoxExecutive(facade=facade)[m
+[32m+[m
+[32m+[m[32m    import engine.tools.code_sandbox as code_sandbox[m
+[32m+[m
+[32m+[m[32m    monkeypatch.setattr(code_sandbox, "diagnose_python_file", lambda _path: [])[m
+[32m+[m[32m    monkeypatch.setattr([m
+[32m+[m[32m        executive_module,[m
+[32m+[m[32m        "_read_file_safe",[m
+[32m+[m[32m        lambda _path: "value = 1",[m
+[32m+[m[32m    )[m
+[32m+[m
+[32m+[m[32m    result = executive._run_audit(str(source), {"max_tokens": 91})[m
+[32m+[m
+[32m+[m[32m    assert result.success is True[m
+[32m+[m[32m    assert result.output == "auditoria"[m
+[32m+[m[32m    assert len(facade.ask_calls) == 1[m
+[32m+[m[32m    prompt, request = facade.ask_calls[0][m
+[32m+[m[32m    assert "value = 1" in prompt[m
+[32m+[m[32m    assert request == {"max_tokens": 91}[m
