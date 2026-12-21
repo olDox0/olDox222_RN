@@ -1731,10 +1731,20 @@ def server_stop() -> None:
 
 
 @server.command("status")
-def server_status() -> None:
+@click.option("--json-output", "json_output", is_flag=True, default=False,
+              help="Exibe o status bruto em JSON; retorna erro se offline.")
+def server_status(json_output: bool) -> None:
     """Exibe uptime e estatisticas do servidor."""
     from engine.server.server import ServerCLI   # noqa
-    ServerCLI().run(["status"])
+    server_cli = ServerCLI()
+    if json_output:
+        payload = server_cli.status_snapshot()
+        if payload is None:
+            click.echo(json.dumps({"status": "offline", "error": "server_unreachable"}))
+            raise click.exceptions.Exit(1)
+        click.echo(json.dumps(payload, ensure_ascii=False, indent=2))
+        return
+    server_cli.run(["status"])
 
 
 @server.command("ask")
