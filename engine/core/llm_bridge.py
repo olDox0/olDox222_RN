@@ -854,6 +854,7 @@ class SiCDoxBridge:
                 )
             ),
             "model_path":        str(self._cfg.model_path),
+            "model_selection":   self._cfg.explain_model_selection(),
             "loaded_since_s":    elapsed,   # segundos desde o load (None = descarregado)
             "context":           self._ctx.stats(),
             "config": {
