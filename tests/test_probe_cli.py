@@ -55,6 +55,7 @@ def test_orn_probe_status_offline_json_strict(monkeypatch) -> None:
 
 def test_orn_probe_script_main_json_offline(monkeypatch, capsys) -> None:
     monkeypatch.setattr(probe_cli, "query_server_status", lambda host, port: None)
+    monkeypatch.setattr(probe_cli, "_try_local_runtime", lambda limit: (None, None))
 
     rc = probe_cli.main(["--json"])
     captured = capsys.readouterr()
