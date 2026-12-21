@@ -413,3 +413,13 @@ Nenhum código deve ser refatorado antes de RH-00 e do ADR de RH-01. O desenho a
 - [Blitz Alpine original](alpine_orn_blitz.md)
 - [Especificação atual de inferência](../specs/inference_api.md)
 - [Arquitetura atual — visão geral](../Architecture/overview.md)
+
+
+## RH-R1 — consolidação de ownership (2026-12-21)
+
+- Executive: facade própria lazy ou emprestada por injeção; shutdown não encerra a emprestada.
+- Goals do mesmo Executive são serializados para não compartilhar simultaneamente a lousa e o contexto.
+- Task factory: cliente padrão é InferenceFacade (auto), não uma Bridge direta; cliente injetado permanece emprestado.
+- TaskRunner: execução e close coordenados pelo mesmo lock; close é idempotente.
+- Bridges especializadas e seleção de transporte permanecem fora desta rodada.
+- Validação automatizada adiada para RH-QA; alterações ainda não validadas em execução.
