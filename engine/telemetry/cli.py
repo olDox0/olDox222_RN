@@ -43,8 +43,9 @@ def query_server_status(host: str = DEFAULT_HOST, port: int = DEFAULT_PORT, time
                 data += chunk
                 if data.endswith(b"\n"):
                     break
-        return json.loads(data.decode("utf-8").strip())
-    except Exception:
+        payload = json.loads(data.decode("utf-8").strip())
+        return payload if isinstance(payload, dict) else None
+    except (OSError, ValueError, UnicodeError):
         return None
 
 
@@ -228,8 +229,15 @@ def _append_vulcan_hotspots(payload: dict) -> None:
         with p.open("r", encoding="utf-8") as f:
             for line in f:
                 if not line.strip(): continue
-                data = json.loads(line)
+                try:
+                    data = json.loads(line)
+                except (ValueError, UnicodeError):
+                    continue  # Uma linha incompleta não invalida as anteriores.
+                if not isinstance(data, dict):
+                    continue
                 stats = data.get("vulcan_stats", {})
+                if not isinstance(stats, dict):
+                    continue
                 for fn, st in stats.items():
                     if fn not in vulcan_agg:
                         vulcan_agg[fn] = {"calls": 0, "total_ms": 0.0}
