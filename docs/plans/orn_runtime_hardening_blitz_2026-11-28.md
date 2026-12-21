@@ -477,3 +477,13 @@ Nenhum código deve ser refatorado antes de RH-00 e do ADR de RH-01. O desenho a
 - No Windows, falha de taskkill não remove o PID; no Unix, o servidor remove o PID ao concluir shutdown.
 - Limitações: interrupção durante join e handlers bloqueados ainda exigem política de prazo; taskkill /F não é encerramento gracioso. Não liberar o backend à força enquanto houver inferência ativa.
 - Gate RH-R4 permanece aberto para auditoria de códigos de saída e validação integrada em RH-QA. Nenhum teste executado nesta rodada.
+
+
+### RH-R5 — empacotamento e documentação
+
+- Grupos opcionais declarados em pyproject.toml: inference, telemetry, vector, web, build-tools e dev. A CLI base mantém Click; PyTorch não é dependência obrigatória.
+- README distingue instalação mínima, extras e provisionamento nativo. requirements.txt permanece legado de desenvolvimento, sem ser executado automaticamente.
+- install.py bloqueia --fix e --recompile fora do Windows; a verificação manual continua disponível.
+- Limitações: classificação de imports e reconciliação completa de requirements.txt ainda pendentes; extras não garantem disponibilidade de wheel, ABI ou ISA. Não há instalador Linux/musl homologado nesta rodada.
+- Matriz de wheels, checksums, rollback e instalação limpa/upgrade ainda exigem implementação e validação. Nenhum artefato foi publicado.
+- Gate RH-R5 aberto. Testes e validação de instalação reservados para RH-QA; não executados nesta rodada.
