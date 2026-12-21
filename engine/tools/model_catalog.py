@@ -166,12 +166,16 @@ def explain_active_model() -> dict[str, Any]:
     alias = os.environ.get("ORN_MODEL_ALIAS", "").strip()
     if alias:
         path = attempt("env:ORN_MODEL_ALIAS", alias, resolve_alias(alias))
+        if attempts[-1]["status"] == "missing" and get_entry(alias) is None:
+            attempts[-1]["status"] = "unknown_alias"
         if path is not None:
             return {"path": str(path), "source": "env:ORN_MODEL_ALIAS", "attempts": attempts}
 
     alias = get_active_alias()
     if alias:
         path = attempt("catalog:active_alias", alias, resolve_alias(alias))
+        if attempts[-1]["status"] == "missing" and get_entry(alias) is None:
+            attempts[-1]["status"] = "unknown_alias"
         if path is not None:
             return {"path": str(path), "source": "catalog:active_alias", "attempts": attempts}
 
