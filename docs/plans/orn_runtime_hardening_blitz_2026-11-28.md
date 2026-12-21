@@ -423,3 +423,11 @@ Nenhum código deve ser refatorado antes de RH-00 e do ADR de RH-01. O desenho a
 - TaskRunner: execução e close coordenados pelo mesmo lock; close é idempotente.
 - Bridges especializadas e seleção de transporte permanecem fora desta rodada.
 - Validação automatizada adiada para RH-QA; alterações ainda não validadas em execução.
+
+## RH-R2 — ciclo de vida do backend (2026-12-21)
+
+- TTL passa a considerar também o backend nativo; o instante de carga é registrado após inicialização.
+- Falha de tokenização durante carga Python libera o backend parcialmente inicializado.
+- A facade coordena requisições server, inclusive streaming, com shutdown; não encerra o servidor remoto.
+- Mantida a política de fallback existente. Não há replay automático de stream parcial.
+- Validação integrada adiada para RH-QA; alterações ainda não testadas.
