@@ -302,7 +302,7 @@ class TaskRunner:
         self.bridge = bridge
         self.validator = validator
         self._owns_bridge = bool(owns_bridge)
-        self._close_lock = threading.Lock()
+        self._close_lock = threading.RLock()
         self._closed = False
         self._emit_sink = emit
         self._code_hook = code_hook
@@ -626,6 +626,13 @@ class TaskRunner:
     # entry point
     # ------------------------------------------------------------------
     def run(self, task_id: str) -> Task:
+        """Executa uma tarefa por vez; close aguarda a execução ativa."""
+        with self._close_lock:
+            if self._closed:
+                raise RuntimeError("TaskRunner encerrado")
+            return self._run(task_id)
+
+    def _run(self, task_id: str) -> Task:
         task = self.store.load(task_id)
 
         if task.status == TaskStatus.PENDING:
