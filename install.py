@@ -464,6 +464,10 @@ def main() -> None:
     fix     = "--fix"     in args
     check   = "--check"   in args
 
+    if os.name != "nt" and (fix or "--recompile" in args):
+        print(ERRO("Instalador de build exclusivo do Windows. No Linux/Alpine, use o provisionamento da plataforma."))
+        sys.exit(2)
+
     print_banner()
     print(HEAD("  Celeron N2808 / Windows / Python 3.12"))
     print(DIM("  Flags: --check | --verbose | --fix | --recompile"))
