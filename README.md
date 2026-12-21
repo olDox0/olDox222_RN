@@ -19,31 +19,49 @@ Projetado especificamente para rodar o modelo **Qwen2.5-Coder-0.5B-Instruct (GGU
 * **Python:** 3.10+ (Homologado em 3.12.4).
 * **Compilador:** `w64devkit` (GCC/G++) acessível no PATH para compilações locais.
 
-## 📦 Instalação
+## Instalação
 
-1. Clone o repositório e crie o seu ambiente virtual:
-   ```cmd
-   python -m venv venv
-   .\venv\Scripts\activate
-   ```
+### Windows — ambiente de desenvolvimento
 
-2. Instale os pacotes base (menos o engine LLM):
-   ```cmd
-   pip install -r requirements.txt
-   pip install -e .
-   ```
+No diretório do repositório:
 
-3. Verifique o ambiente e compile o `llama-cpp-python` nativamente:
-   O script `install.py` aplicará automaticamente as flags compatíveis com o Celeron N2808 (desativando BLAS e OpenMP, focando em SSE).
-   ```cmd
-   python install.py --recompile
-   ```
+```cmd
+python -m venv venv
+.\venv\Scripts\activate
+python -m pip install -e .
+orn --help
+orn config --show
+```
 
-4. Valide a instalação:
-   ```cmd
-   python install.py --check
-   orn config --show
-   ```
+A instalação base disponibiliza a CLI; não instala o modelo GGUF nem o backend de inferência. Para recursos opcionais, instale apenas os grupos necessários:
+
+```cmd
+python -m pip install -e ".[telemetry,vector]"
+```
+
+Grupos declarados: `inference` (llama-cpp-python), `telemetry` (psutil), `vector` (numpy), `web` (Beautiful Soup), `build-tools` (Cython) e `dev` (pytest). Os grupos não garantem compatibilidade de ABI ou ISA. Instalar `inference` pode iniciar uma compilação local se não houver wheel compatível. Verifique o artefato antes de instalar, especialmente em CPUs sem AVX.
+
+O `requirements.txt` é uma lista legada do ambiente de desenvolvimento, não o instalador mínimo. Inclui PyTorch; não o instale automaticamente para executar a CLI básica.
+
+O `install.py` é o instalador legado de build para Windows. O comando abaixo solicita recompilação e altera o ambiente; requer compilador e ferramentas de build compatíveis:
+
+```cmd
+python install.py --recompile
+```
+
+Para verificar o ambiente pelo instalador legado:
+
+```cmd
+python install.py --check
+```
+
+### Linux e Alpine
+
+A CLI Python pode ser instalada em um venv com `python -m pip install -e .`. O provisionamento do backend nativo é específico da plataforma; Alpine/musl e Linux/glibc não são intercambiáveis. Não execute o build Windows de `install.py` nessas plataformas. A homologação de instalação limpa e atualização permanece pendente.
+
+### Recuperação
+
+Se a CLI não estiver disponível, ative o venv e execute `python -m pip install -e .` na raiz. Para conferir dependências instaladas, execute `python -m pip check`. Para problemas de backend, confirme a compatibilidade da wheel com a versão Python, arquitetura e ISA antes de reinstalar. Preserve modelos e configurações ao recriar o venv.
 
 ## 🧠 Uso (CLI)
 
