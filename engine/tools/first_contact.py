@@ -60,29 +60,17 @@ def _check_python(issues: list[str]) -> None:
 
 
 def _check_llama_cpp(issues: list[str]) -> None:
-    """llama-cpp-python deve ser importável.
-
-    Celeron N2808: instalado via w64devkit (GCC 15.2 + MinGW).
-    Se ausente, indica o comando correto para instalar.
-    """
+    """Verifica a presença do pacote sem carregar o backend nativo."""
+    import importlib.util
     try:
-        import importlib.util
         spec = importlib.util.find_spec("llama_cpp")
-        if spec is None:
-            raise ImportError("não encontrado")
-        # Verifica versão se disponível
-        import llama_cpp
-        ver = getattr(llama_cpp, "__version__", "?")
-        # Tudo OK — não adiciona issue
-        _ = ver
-    except ImportError:
+    except (ImportError, ValueError):
+        spec = None
+    if spec is None:
         issues.append(
-            "llama-cpp-python NÃO instalado.\n"
-            "     Instalar com wheel pré-compilada (sem precisar de MSVC):\n"
-            "       pip install llama-cpp-python "
-            "--extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu\n"
-            "     Ou verificar instalação pelo w64devkit (doxoade):\n"
-            "       python -c \"import llama_cpp; print(llama_cpp.__version__)\""
+            "llama-cpp-python não encontrado neste Python. "
+            "Instale um wheel compatível com a plataforma e ISA da CPU; "
+            "consulte a documentação de instalação do ORN."
         )
 
 
