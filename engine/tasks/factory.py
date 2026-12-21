@@ -8,8 +8,8 @@ Uso no CLI (passo 6):
     runner = build_default_runner(TaskStore())
     runner.run(task_id)
 
-O ``bridge`` e o ``validator`` são lazy-instanciados só se não forem
-passados — permite testes sem carregar modelo.
+A facade padrão é criada somente quando nenhum cliente é injetado.
+O backend é carregado sob demanda pela facade; clientes injetados são emprestados.
 """
 from __future__ import annotations
 
@@ -36,8 +36,9 @@ def build_default_runner(
     if owns_bridge:
         if not lazy_bridge:
             raise ValueError("bridge obrigatório quando lazy_bridge=False")
-        from engine.core.llm_bridge import SiCDoxBridge
-        bridge = SiCDoxBridge()
+        # A factory possui a facade; o transporte e a sessão são decididos por ela.
+        from engine.api.facade import InferenceFacade
+        bridge = InferenceFacade(prefer="auto")
 
     try:
         if validator is None:
