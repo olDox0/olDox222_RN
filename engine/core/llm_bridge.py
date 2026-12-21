@@ -900,9 +900,15 @@ class SiCDoxBridge:
                     self._native = None
                     # cai no caminho Python abaixo
                 else:
+                    self._load_time = time.monotonic()
                     return  # nativo pronto — não sobe llama-cpp-python
             else:
-                return  # já estava pronto
+                if (self._cfg.ttl_seconds > 0
+                        and self._load_time is not None
+                        and time.monotonic() - self._load_time > self._cfg.ttl_seconds):
+                    self.shutdown()
+                else:
+                    return  # já estava pronto
 
         # Caminho Python — TTL + load
         if self._llm is not None:
@@ -938,6 +944,7 @@ class SiCDoxBridge:
                     n_threads=self._cfg.n_threads,
                 )
                 self._native.load()
+                self._load_time = time.monotonic()
                 print("  [✓] Backend Nativo (orn.dll) ativado com sucesso!", flush=True)
                 return
             except Exception as e:
