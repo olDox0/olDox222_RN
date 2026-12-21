@@ -83,6 +83,8 @@ class SiCDoxExecutive:
         self._facade: InferenceFacade | None = facade
         self._owns_facade = facade is None
         self._facade_lock = threading.RLock()
+        # Uma sessão de lousa pertence a um único goal por vez.
+        self._goal_lock = threading.RLock()
         self._facade_closed = False
         self._memory: Any = None             # VectorDB (Osíris)
         self._persistent = persistent
@@ -94,6 +96,16 @@ class SiCDoxExecutive:
     # ------------------------------------------------------------------
 
     def process_goal(
+        self,
+        intent: str,
+        payload: str,
+        context: dict[str, Any] | None = None,
+    ) -> GoalResult:
+        """Serializa goals que compartilham a lousa e o contexto de inferência."""
+        with self._goal_lock:
+            return self._process_goal(intent, payload, context)
+
+    def _process_goal(
         self,
         intent: str,
         payload: str,
@@ -151,7 +163,8 @@ class SiCDoxExecutive:
         if not self._owns_facade:
             return
 
-        with self._facade_lock:
+        # Mesma ordem de locks usada pelo processamento de goals.
+        with self._goal_lock, self._facade_lock:
             if self._facade_closed:
                 return
             self._facade_closed = True
