@@ -137,31 +137,51 @@ def resolve_alias(alias: str) -> Path | None:
     return p if p.exists() else None
 
 
+def explain_active_model() -> dict[str, Any]:
+    """Explain existing model precedence without loading an inference backend.
+
+    Attempts retain failed explicit selections even when legacy fallback succeeds.
+    Paths are strings for JSON diagnostics; no checksum is computed here.
+    """
+    attempts: list[dict[str, Any]] = []
+
+    def attempt(source: str, value: str, path: Path | None) -> Path | None:
+        status = "missing"
+        if path is not None:
+            try:
+                status = "available" if path.exists() else "missing"
+            except OSError:
+                status = "unreadable"
+        attempts.append({"source": source, "value": value,
+                         "path": str(path) if path is not None else None,
+                         "status": status})
+        return path if status == "available" else None
+
+    raw = os.environ.get("ORN_MODEL_PATH", "").strip()
+    if raw:
+        path = attempt("env:ORN_MODEL_PATH", raw, Path(raw))
+        if path is not None:
+            return {"path": str(path), "source": "env:ORN_MODEL_PATH", "attempts": attempts}
+
+    alias = os.environ.get("ORN_MODEL_ALIAS", "").strip()
+    if alias:
+        path = attempt("env:ORN_MODEL_ALIAS", alias, resolve_alias(alias))
+        if path is not None:
+            return {"path": str(path), "source": "env:ORN_MODEL_ALIAS", "attempts": attempts}
+
+    alias = get_active_alias()
+    if alias:
+        path = attempt("catalog:active_alias", alias, resolve_alias(alias))
+        if path is not None:
+            return {"path": str(path), "source": "catalog:active_alias", "attempts": attempts}
+
+    return {"path": None, "source": None, "attempts": attempts}
+
+
 def resolve_active_model() -> Path | None:
-    """
-    Resolve o modelo ativo com precedência:
-      1. env ORN_MODEL_PATH       (override absoluto)
-      2. env ORN_MODEL_ALIAS      (alias específico)
-      3. catálogo active_alias
-    Retorna None se nada resolver — o chamador decide o fallback.
-    """
-    env_path = os.environ.get("ORN_MODEL_PATH", "").strip()
-    if env_path:
-        p = Path(env_path)
-        if p.exists():
-            return p
-
-    env_alias = os.environ.get("ORN_MODEL_ALIAS", "").strip()
-    if env_alias:
-        p = resolve_alias(env_alias)
-        if p is not None:
-            return p
-
-    active = get_active_alias()
-    if active:
-        return resolve_alias(active)
-
-    return None
+    """Resolve with legacy fallback; use explain_active_model for provenance."""
+    result = explain_active_model()
+    return Path(result["path"]) if result["path"] is not None else None
 
 
 # ---------------------------------------------------------------------------
