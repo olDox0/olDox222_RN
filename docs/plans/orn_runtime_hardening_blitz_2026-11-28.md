@@ -459,3 +459,12 @@ Nenhum código deve ser refatorado antes de RH-00 e do ADR de RH-01. O desenho a
 - A agregação de telemetria Vulcan ignora linhas JSON incompletas e registros sem objeto de estatísticas, preservando registros anteriores válidos.
 - Escopo parcial: ainda faltam auditoria dos contratos de saída e códigos de retorno dos demais comandos, diagnóstico de recuperação e verificação de drenagem do servidor. Não declarar gate RH-R4 aprovado.
 - Testes não executados; validação reservada para RH-QA.
+
+
+### RH-R4 — continuação
+
+- First contact verifica presença do pacote llama_cpp sem importá-lo; presença não comprova compatibilidade de ABI/ISA.
+- Inspeção do modelo distingue arquivo ausente, vazio, pequeno e erro de acesso.
+- Loop do servidor deixa de aceitar conexões ao encerrar e aguarda os handlers ativos antes de liberar o runtime. A espera não possui prazo máximo; requisições bloqueadas podem atrasar o encerramento.
+- Pendentes: política de timeout/cancelamento de drenagem, padronização dos demais códigos de saída, diagnóstico de recuperação e validação integrada.
+- Gate aberto; testes reservados para RH-QA.
