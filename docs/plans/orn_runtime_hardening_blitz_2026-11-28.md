@@ -431,3 +431,13 @@ Nenhum código deve ser refatorado antes de RH-00 e do ADR de RH-01. O desenho a
 - A facade coordena requisições server, inclusive streaming, com shutdown; não encerra o servidor remoto.
 - Mantida a política de fallback existente. Não há replay automático de stream parcial.
 - Validação integrada adiada para RH-QA; alterações ainda não testadas.
+
+
+## RH-R3 — precedência e diagnóstico de seleção (2026-12-21)
+
+- `model_catalog.explain_active_model()` expõe origem, caminho e tentativas da resolução, sem carregar backend ou calcular hash.
+- Mantida a precedência legada: ORN_MODEL_PATH > ORN_MODEL_ALIAS > active_alias; tentativas ausentes permanecem visíveis no diagnóstico, mesmo quando há fallback.
+- Alias desconhecido é distinguido de caminho ausente. A validação de integridade continua em `verify_entry`.
+- Normalização booleana distingue explicitamente off/disable/disabled de ausência (none/null); preserva false em configurações como flash attention.
+- Ainda não há garantia de precedência unificada para todos os campos de BridgeConfig nem exposição completa das origens no CLI. O diagnóstico de seleção não substitui validação de formato GGUF ou compatibilidade de runtime.
+- Validação automatizada e de integração reservada para RH-QA; não executada nesta rodada.
