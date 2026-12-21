@@ -1184,8 +1184,9 @@ class ServerCLI:
                     data.extend(chunk)
                     if data.endswith(b"\n"):
                         break
-            return json.loads(data.decode("utf-8").strip())
-        except Exception:
+            payload = json.loads(data.decode("utf-8").strip())
+            return payload if isinstance(payload, dict) else None
+        except (OSError, ValueError, UnicodeError):
             return None
 
 
