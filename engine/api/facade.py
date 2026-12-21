@@ -77,11 +77,14 @@ class InferenceFacade:
         mode = self._resolve()
 
         if mode == "server":
-            out = self._server_ask(
-                prompt,
-                max_tokens,
-                system_hint=system_hint,
-            )
+            # O shutdown também aguarda requisições server já iniciadas.
+            with self._infer_lock:
+                self._assert_open()
+                out = self._server_ask(
+                    prompt,
+                    max_tokens,
+                    system_hint=system_hint,
+                )
             if out is not None:
                 return out
             if self._prefer != "auto":
@@ -115,7 +118,10 @@ class InferenceFacade:
         mode = self._resolve()
 
         if mode == "server":
-            yield from self._server_stream(prompt, max_tokens)
+            # O lock acompanha o iterador até término ou close().
+            with self._infer_lock:
+                self._assert_open()
+                yield from self._server_stream(prompt, max_tokens)
             return
 
         if mode == "direct":
