@@ -960,8 +960,12 @@ class ServerCLI:
         finally:
             PID_FILE.unlink(missing_ok=True)
 
+    def status_snapshot(self) -> dict[str, Any] | None:
+        """Consulta o servidor sem criar uma sessão de inferência local."""
+        return self._query_status()
+
     def _status(self) -> None:
-        resp = self._query_status()
+        resp = self.status_snapshot()
         if resp is None:
             print("[SRV] Offline.")
             return
