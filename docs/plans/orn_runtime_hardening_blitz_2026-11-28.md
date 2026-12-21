@@ -468,3 +468,12 @@ Nenhum código deve ser refatorado antes de RH-00 e do ADR de RH-01. O desenho a
 - Loop do servidor deixa de aceitar conexões ao encerrar e aguarda os handlers ativos antes de liberar o runtime. A espera não possui prazo máximo; requisições bloqueadas podem atrasar o encerramento.
 - Pendentes: política de timeout/cancelamento de drenagem, padronização dos demais códigos de saída, diagnóstico de recuperação e validação integrada.
 - Gate aberto; testes reservados para RH-QA.
+
+
+### RH-R4 — ajuste de encerramento e CLI
+
+- Commit 0549fcd: Ctrl+C durante o loop de aceitação sinaliza encerramento e drena handlers antes da liberação do modelo.
+- `orn-server ask` remove `--tokens N` do prompt e rejeita valores ausentes ou não positivos.
+- No Windows, falha de taskkill não remove o PID; no Unix, o servidor remove o PID ao concluir shutdown.
+- Limitações: interrupção durante join e handlers bloqueados ainda exigem política de prazo; taskkill /F não é encerramento gracioso. Não liberar o backend à força enquanto houver inferência ativa.
+- Gate RH-R4 permanece aberto para auditoria de códigos de saída e validação integrada em RH-QA. Nenhum teste executado nesta rodada.
