@@ -177,11 +177,11 @@ class BridgeConfig:
         if isinstance(value, bool):
             return value
         cleaned = value.strip().strip('"').strip("'").lower()
-        if cleaned in {"", "none", "null", "off", "disable", "disabled"}:
+        if cleaned in {"", "none", "null"}:
             return None
         if cleaned in {"1", "true", "yes", "on", "enable", "enabled"}:
             return True
-        if cleaned in {"0", "false", "no"}:
+        if cleaned in {"0", "false", "no", "off", "disable", "disabled"}:
             return False
         return None
     def __post_init__(self) -> None:
