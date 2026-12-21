@@ -991,11 +991,17 @@ class SiCDoxBridge:
                 kwargs.pop(token, None)
             self._llm = Llama(**kwargs)
 
+        # Só publica o backend como carregado após inicializar o prefixo.
+        try:
+            self._system_tokens = self._llm.tokenize(
+                self._system_prefix.encode("utf-8"),
+                special=True
+            )
+        except BaseException:
+            self.shutdown()
+            self._system_tokens = None
+            raise
         self._load_time = time.monotonic()
-        self._system_tokens = self._llm.tokenize(
-            self._system_prefix.encode("utf-8"),
-            special=True
-        )
         
     def _build_prompt(self) -> str:
         turns = self._ctx._view_turns()
