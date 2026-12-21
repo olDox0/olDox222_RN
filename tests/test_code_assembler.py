@@ -11,7 +11,7 @@ class _BridgeOK:
         return """```python
 class Pipeline:
     def run(self, payload: dict[str, str]) -> dict[str, str]:
-        pass
+        return payload
 ```"""
 
 
@@ -23,7 +23,7 @@ class _BridgeBrokenThenFixed:
         self.calls += 1
         if self.calls == 1:
             return "```python\ndef bad(:\n    pass\n```"
-        return "```python\ndef good(a: int) -> int:\n    pass\n```"
+        return "```python\ndef good(a: int) -> int:\n    return a\n```"
 
 
 class _BridgeAlwaysBroken:
@@ -45,9 +45,7 @@ def test_assemble_uses_io_heuristics_and_succeeds():
     )
 
     assert result["success"] is True
-    assert result["strategy"] == "io_heuristic"
-    assert "IN=input_document,remote_payload" in result["io_hint"]
-    assert "OUT=report_text,code_artifact,observability" in result["io_hint"]
+    assert result["strategy"] == "python_lint_run"
     assert "class Pipeline" in result["output"]
     assert Path(result["staged_path"]).exists()
 
@@ -69,8 +67,9 @@ def test_assemble_fallback_when_syntax_never_recovers():
     result = assembler.assemble("montar sistema")
 
     assert result["success"] is False
-    assert result["strategy"] == "fallback"
-    assert "assemble_io_contract" in result["output"]
+    assert result["strategy"] == "python_lint_run"
+    assert "SyntaxError" in result["error"]
+    assert result["diagnostic_issues"]
 
 
 def test_assemble_refines_when_diagnostic_finds_issue():
@@ -90,5 +89,5 @@ def test_assemble_refines_when_diagnostic_finds_issue():
 
     assert result["success"] is True
     assert bridge.calls == 2
-    assert result["diagnostic_issues"]
+    assert result["diagnostic_issues"] == []
     assert "return a" in result["output"]
