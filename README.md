@@ -81,3 +81,4 @@ O perfil `low` aplica defaults mais conservadores (ex.: `use_mlock=False`, `n_ba
 Se necessário, você ainda pode sobrescrever qualquer flag por variável de ambiente existente (`ORN_USE_MMAP`, `ORN_NO_ALLOC`, `ORN_ACTIVE_WINDOW`, etc.).
 
 ---
+2026.12.21 
