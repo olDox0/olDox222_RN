@@ -334,22 +334,31 @@ class BridgeConfig:
         if self.active_window > self.n_ctx:
             self.active_window = self.n_ctx
 
-        # --- T1: resolução de alias via catálogo ---
-        # Se model_path ainda é o default hardcoded, tenta resolver via catálogo.
-        # Precedência: ORN_MODEL_PATH > ORN_MODEL_ALIAS > active_alias > default.
-        _default_hardcoded = Path("models/smolm_sys/smollm2-135m-instruct-q2_k.gguf")
-        try:
-            _is_default = (self.model_path == _default_hardcoded)
-        except Exception:
-            _is_default = False
-        if _is_default:
-            try:
-                from engine.tools.model_catalog import resolve_active_model
-                _resolved = resolve_active_model()
-                if _resolved is not None:
-                    self.model_path = _resolved
-            except Exception:
-                pass  # OSL-15: mantém o default hardcoded
+        # Preserve explicit non-default paths; otherwise use the catalog resolver.
+        # Snapshot provenance at construction, not at diagnostic time.
+        default_path = Path("models/smolm_sys/smollm2-135m-instruct-q2_k.gguf")
+        self._model_selection = {
+            "path": str(self.model_path),
+            "source": "constructor" if self.model_path != default_path else "default",
+            "attempts": [],
+        }
+        if self.model_path == default_path:
+            from engine.tools.model_catalog import explain_active_model
+
+            selection = explain_active_model()
+            self._model_selection["attempts"] = selection["attempts"]
+            if selection["path"] is not None:
+                self.model_path = Path(selection["path"])
+                self._model_selection.update(
+                    path=str(self.model_path), source=selection["source"]
+                )
+
+    def explain_model_selection(self) -> dict[str, Any]:
+        """Return the selection snapshot without loading a model or hashing it."""
+        return {
+            **self._model_selection,
+            "attempts": [dict(item) for item in self._model_selection["attempts"]],
+        }
 
 # ---------------------------------------------------------------------------
 # KV-cache — sliding window (Relatório §2.2)
