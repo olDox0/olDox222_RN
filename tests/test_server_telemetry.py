@@ -83,7 +83,7 @@ def test_infer_registers_phase_telemetry(monkeypatch) -> None:
 
 
 def test_status_ai_perf_updates_after_infer(monkeypatch) -> None:
-    monkeypatch.setattr(server, "_infer", lambda prompt, max_tokens: ("resposta", 2.0))
+    monkeypatch.setattr(server, "_infer", lambda prompt, max_tokens, **kwargs: ("resposta", 2.0))
 
     conn_req = _FakeConn((json.dumps({"prompt": "oi", "max_tokens": 20}) + "\n").encode())
     server._handle(conn_req)
@@ -104,7 +104,7 @@ def test_status_ai_perf_updates_after_infer(monkeypatch) -> None:
 
 
 def test_status_ai_perf_total_tps(monkeypatch) -> None:
-    monkeypatch.setattr(server, "_infer", lambda prompt, max_tokens: ("ok", 1.0))
+    monkeypatch.setattr(server, "_infer", lambda prompt, max_tokens, **kwargs: ("ok", 1.0))
 
     conn_req = _FakeConn((json.dumps({"prompt": "abcd", "max_tokens": 40}) + "\n").encode())
     server._handle(conn_req)
