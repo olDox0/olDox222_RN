@@ -450,3 +450,12 @@ Nenhum código deve ser refatorado antes de RH-00 e do ADR de RH-01. O desenho a
 - verify_entry rejeita diretórios e arquivos vazios e reporta falha de leitura do checksum.
 - Não há ainda proveniência completa dos demais campos, validação de cabeçalho GGUF ou detecção de ISA nesta rodada. Gate permanece aberto.
 - Testes não executados; validação reservada para RH-QA.
+
+
+### RH-R4 — CLI, servidor e telemetria (2026-12-21)
+
+- `orn server status --json-output` consulta o status remoto sem inicializar modelo local; em offline retorna JSON com erro e código 1. A saída humana existente foi preservada.
+- A consulta de status rejeita respostas JSON que não sejam objetos.
+- A agregação de telemetria Vulcan ignora linhas JSON incompletas e registros sem objeto de estatísticas, preservando registros anteriores válidos.
+- Escopo parcial: ainda faltam auditoria dos contratos de saída e códigos de retorno dos demais comandos, diagnóstico de recuperação e verificação de drenagem do servidor. Não declarar gate RH-R4 aprovado.
+- Testes não executados; validação reservada para RH-QA.
