@@ -111,16 +111,17 @@ def test_runner_marks_closed_when_bridge_shutdown_raises(tmp_path):
 
 
 def test_factory_owns_only_bridge_it_creates(tmp_path, monkeypatch):
-    import engine.core.llm_bridge as bridge_module
+    import engine.api.facade as facade_module
 
     created = []
 
     class OwnedBridge(FakeBridge):
-        def __init__(self):
+        def __init__(self, *, prefer):
             super().__init__()
+            assert prefer == "auto"
             created.append(self)
 
-    monkeypatch.setattr(bridge_module, "SiCDoxBridge", OwnedBridge)
+    monkeypatch.setattr(facade_module, "InferenceFacade", OwnedBridge)
     store = TaskStore(root=tmp_path)
     runner = build_default_runner(
         store,
@@ -194,20 +195,21 @@ def test_cli_runner_helper_preserves_execution_exception():
 
 
 def test_factory_closes_owned_bridge_if_setup_fails(tmp_path, monkeypatch):
-    import engine.core.llm_bridge as bridge_module
+    import engine.api.facade as facade_module
     import engine.tasks.factory as factory_module
 
     created = []
 
     class OwnedBridge(FakeBridge):
-        def __init__(self):
+        def __init__(self, *, prefer):
             super().__init__()
+            assert prefer == "auto"
             created.append(self)
 
     def fail_code_hook(*, bridge, validator):
         raise RuntimeError("hook construction failed")
 
-    monkeypatch.setattr(bridge_module, "SiCDoxBridge", OwnedBridge)
+    monkeypatch.setattr(facade_module, "InferenceFacade", OwnedBridge)
     monkeypatch.setattr(factory_module, "make_code_hook", fail_code_hook)
 
     with pytest.raises(RuntimeError, match="hook construction failed"):
