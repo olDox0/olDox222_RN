@@ -741,6 +741,8 @@ def _sigterm_handler(signum, frame):
 
 
 def _serve(host: str, port: int) -> None:
+    # O loop é o único proprietário da lista; após fechar o listener, drena os handlers.
+    workers: set[threading.Thread] = set()
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as srv:
         srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         srv.bind((host, port))
@@ -755,9 +757,15 @@ def _serve(host: str, port: int) -> None:
                 continue              # ← verifica _shutdown_event e volta
             except OSError:
                 break
-            threading.Thread(target=_handle, args=(conn,), daemon=True).start()
+            workers = {worker for worker in workers if worker.is_alive()}
+            worker = threading.Thread(target=_handle, args=(conn,), daemon=True)
+            workers.add(worker)
+            worker.start()
 
-    print("[SERVER] Loop encerrado.", flush=True)
+    # Não liberar o modelo enquanto uma requisição ainda usa seus recursos.
+    for worker in workers:
+        worker.join()
+    print("[SERVER] Loop encerrado; handlers drenados.", flush=True)
 
 
 # ---------------------------------------------------------------------------
