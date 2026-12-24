@@ -1,0 +1,112 @@
+{
+  "experimento": "TR-02",
+  "modelo": "HuggingFaceTB/SmolLM2-135M-Instruct",
+  "threads": 2,
+  "amostras": 10,
+  "repeticoes": 5,
+  "camadas_cache": 22,
+  "camadas_treinadas": 8,
+  "truncadas": 0,
+  "carga_s": 3.597145300000193,
+  "cache_construcao_s": 15.84308510000028,
+  "cache_mib": 7.226430892944336,
+  "rss_pico_amostrado_mib": 1046.31640625,
+  "gradientes_eval": [
+    {
+      "amostra": 0,
+      "loss_abs": 0.0,
+      "grad_max_abs": 0.0,
+      "grad_rel_l2": 0.0,
+      "grad_ausentes_diferentes": 0
+    },
+    {
+      "amostra": 1,
+      "loss_abs": 0.0,
+      "grad_max_abs": 0.0,
+      "grad_rel_l2": 0.0,
+      "grad_ausentes_diferentes": 0
+    },
+    {
+      "amostra": 2,
+      "loss_abs": 0.0,
+      "grad_max_abs": 0.0,
+      "grad_rel_l2": 0.0,
+      "grad_ausentes_diferentes": 0
+    },
+    {
+      "amostra": 3,
+      "loss_abs": 0.0,
+      "grad_max_abs": 0.0,
+      "grad_rel_l2": 0.0,
+      "grad_ausentes_diferentes": 0
+    },
+    {
+      "amostra": 4,
+      "loss_abs": 0.0,
+      "grad_max_abs": 0.0,
+      "grad_rel_l2": 0.0,
+      "grad_ausentes_diferentes": 0
+    },
+    {
+      "amostra": 5,
+      "loss_abs": 0.0,
+      "grad_max_abs": 0.0,
+      "grad_rel_l2": 0.0,
+      "grad_ausentes_diferentes": 0
+    },
+    {
+      "amostra": 6,
+      "loss_abs": 0.0,
+      "grad_max_abs": 0.0,
+      "grad_rel_l2": 0.0,
+      "grad_ausentes_diferentes": 0
+    },
+    {
+      "amostra": 7,
+      "loss_abs": 0.0,
+      "grad_max_abs": 0.0,
+      "grad_rel_l2": 0.0,
+      "grad_ausentes_diferentes": 0
+    },
+    {
+      "amostra": 8,
+      "loss_abs": 0.0,
+      "grad_max_abs": 0.0,
+      "grad_rel_l2": 0.0,
+      "grad_ausentes_diferentes": 0
+    },
+    {
+      "amostra": 9,
+      "loss_abs": 0.0,
+      "grad_max_abs": 0.0,
+      "grad_rel_l2": 0.0,
+      "grad_ausentes_diferentes": 0
+    }
+  ],
+  "tempos": {
+    "sem_cache_resposta": {
+      "mediana_s": 1.659570949999761,
+      "min_s": 0.9450870000000577,
+      "max_s": 6.134665999999925,
+      "media_s": 2.047719827999954,
+      "n": 50
+    },
+    "cache_resposta": {
+      "mediana_s": 0.9114721999994799,
+      "min_s": 0.5285518999999113,
+      "max_s": 3.4215360999996847,
+      "media_s": 1.124680615999987,
+      "n": 50
+    },
+    "cache_texto": {
+      "mediana_s": 1.4464199000003646,
+      "min_s": 0.7058796000001166,
+      "max_s": 5.807873700000528,
+      "media_s": 1.7433125880000444,
+      "n": 50
+    }
+  },
+  "cache_resposta_dropout_zero_mediana_s": 0.5598967000000812,
+  "ganho_mediana_mesma_loss": 1.8207587132122165,
+  "nota": "Tempos incluem leitura do cache, forward e backward; sem optimizer. cache_texto usa objetivo diferente."
+}
