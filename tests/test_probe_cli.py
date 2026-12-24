@@ -13,6 +13,9 @@ def test_orn_probe_status_json(monkeypatch) -> None:
     runner = CliRunner()
     result = runner.invoke(cli, ["probe", "status", "--json-output"])
     assert result.exit_code == 0
+    print("\n=== PROBE OUTPUT DEBUG ===")
+    print(repr(result.output))
+    print("=== END PROBE OUTPUT ===")
     out = json.loads(result.output)
     assert out["status"] == "online"
 
@@ -49,6 +52,9 @@ def test_orn_probe_status_offline_json_strict(monkeypatch) -> None:
     runner = CliRunner()
     result = runner.invoke(cli, ["probe", "status", "--json-output", "--strict"])
     assert result.exit_code == 1
+    print("\n=== PROBE OUTPUT DEBUG ===")
+    print(repr(result.output))
+    print("=== END PROBE OUTPUT ===")
     payload = json.loads(result.output)
     assert payload["status"] == "offline"
 
@@ -182,7 +188,6 @@ def test_orn_probe_human_includes_system_perf_block(monkeypatch) -> None:
         "telemetry_hotspots": [],
     }
     monkeypatch.setattr(probe_cli, "query_server_status", lambda: payload)
-
     runner = CliRunner()
     result = runner.invoke(cli, ["probe", "status"])
     assert result.exit_code == 0

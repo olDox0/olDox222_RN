@@ -924,6 +924,7 @@ def tutorial() -> None:
 Comandos Principais:
   orn think "sua pergunta"           Consulta rápida à IA local
   orn think "..." --consult          Enriquece com o acervo Python do Doxoade (RAG FTS5)
+  orn think "..." --drawer-only      Usa somente o drawer
   orn think "..." --drawer-first     Reaproveita funções locais testadas
   orn think "..." --tokens 256       Ajusta o limite de tokens
 
@@ -933,7 +934,13 @@ Edição & Ferramentas:
   orn gen "função quicksort"         Gera e valida código via CodeAssembler
   orn sandbox script.py              Roda código em isolamento (Windows JobObject)
 
+Acervo & Drawer:
+  orn index search wiki_src "consulta"  Pesquisa no acervo
+  orn drawer add                         Adiciona snippet
+
 Servidor & Observabilidade:
+  orn web start                     Inicia interface web
+
   orn server start [--bg]            Inicia servidor local em segundo plano
   orn server status                  Estatísticas de RPS, latência e uptime
   orn brain                          Lousa de hipóteses e telemetria agregada
@@ -3146,6 +3153,63 @@ def sandbox_shell(cmd: tuple[str, ...]) -> None:
 
     from engine.tools.sandbox_controller import SandboxController
     print(SandboxController().shell(line, timeout=30))
+
+@sandbox.command("terminal")
+@click.option("--timeout", "-t", type=int, default=180, show_default=True,
+              help="Segundos de espera para iniciar o Alpine.")
+def sandbox_terminal(timeout: int) -> None:
+    """Abre um terminal SSH interativo no Alpine persistente."""
+    from engine.tools.qemu_ssh import QemuSSHClient
+
+    client = QemuSSHClient()
+    try:
+        client.require_ssh_tools()
+        public_key = client.ensure_client_key()
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    daemon = _get_sandbox_daemon(timeout=timeout)
+
+    if not client.wait_for_forward(timeout=2.0):
+        Display.warn(
+            "O QEMU ativo não parece ter o encaminhamento SSH (127.0.0.1:"
+            f"{client.port} -> Alpine:22)."
+        )
+        if not click.confirm(
+            "Reiniciar o QEMU para aplicar o encaminhamento SSH?",
+            default=False,
+        ):
+            raise click.ClickException(
+                "Reinicialização cancelada. Execute "
+                "'orn sandbox daemon restart' e tente novamente."
+            )
+        daemon.stop()
+        if not daemon.start(timeout=timeout):
+            raise click.ClickException(
+                "Falha ao reiniciar o QEMU. Consulte 'orn sandbox probe -w qemu'."
+            )
+        if not client.wait_for_forward(timeout=5.0):
+            raise click.ClickException(
+                f"A porta SSH {client.port} não abriu após reiniciar o QEMU."
+            )
+
+    try:
+        client.configure_guest(daemon, public_key)
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise click.ClickException(
+            f"Não foi possível preparar o SSH no Alpine: {exc}"
+        ) from exc
+
+    Display.success(
+        f"SSH pronto: {client.username}@{client.host}:{client.port}. "
+        "Use exit para fechar a sessão; o QEMU continuará ativo."
+    )
+    try:
+        exit_code = client.open_terminal()
+    except OSError as exc:
+        raise click.ClickException(f"Falha ao executar OpenSSH: {exc}") from exc
+    if exit_code:
+        raise SystemExit(exit_code)
 
 @sandbox.command("check")
 def sandbox_check() -> None:

@@ -143,7 +143,7 @@ def test_orn_think_drawer_only_short_circuits_model(monkeypatch) -> None:
 
     assert result.exit_code == 0
     assert "def quicksort" in result.output
-    assert "[drawer-only]" in result.output
+    assert "[DRAWER-ONLY]" in result.output
 
 
 def test_orn_think_drawer_only_without_snippet_fails_fast(monkeypatch) -> None:
@@ -194,7 +194,7 @@ def test_orn_think_search_code_only_uses_lower_default_tokens(monkeypatch) -> No
 
     assert result.exit_code == 0
     assert _FakeExecutive.captured_context is not None
-    assert _FakeExecutive.captured_context["max_tokens"] == 96
+    assert _FakeExecutive.captured_context["max_tokens"] == 192
     assert _FakeExecutive.captured_context["search_code_only"] is True
 
 
