@@ -134,6 +134,21 @@ def main():
                     step(mode, i)
                     measurements[mode].append(time.perf_counter() - t)
                     sample_ram()
+        # Isola o custo aproximado do dropout; objetivo de treino diferente.
+        drops = [m for m in model.modules() if isinstance(m, nn.Dropout) and m.p > 0]
+        original = [m.p for m in drops]
+        try:
+            for m in drops:
+                m.p = 0.0
+            step("cache_resposta", 0)
+            no_dropout = []
+            for i in range(len(rows)):
+                t = time.perf_counter()
+                step("cache_resposta", i)
+                no_dropout.append(time.perf_counter() - t)
+        finally:
+            for m, p in zip(drops, original):
+                m.p = p
         stats = {m: {"mediana_s": statistics.median(v), "min_s": min(v),
                      "max_s": max(v), "media_s": statistics.mean(v),
                      "n": len(v)} for m, v in measurements.items()}
@@ -144,6 +159,7 @@ def main():
                   "cache_construcao_s": build_s, "cache_mib": cache_bytes / 2**20,
                   "rss_pico_amostrado_mib": peak / 2**20,
                   "gradientes_eval": checks, "tempos": stats,
+                  "cache_resposta_dropout_zero_mediana_s": statistics.median(no_dropout),
                   "ganho_mediana_mesma_loss": stats[modes[0]]["mediana_s"] / stats[modes[1]]["mediana_s"],
                   "nota": "Tempos incluem leitura do cache, forward e backward; sem optimizer. cache_texto usa objetivo diferente."}
     Path(a.out).write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
