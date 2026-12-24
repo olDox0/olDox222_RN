@@ -108,7 +108,7 @@ def _load_model(cfg: TrainConfig):
     try:
         import torch
         import os
-        torch.set_num_threads(min(8, os.cpu_count() or 4))
+        torch.set_num_threads(2)  # antes: min(8, os.cpu_count() or 4)
         torch.set_num_interop_threads(1)   # single-threaded interop, evita contention
     except Exception as e:
         from engine.tools.error_info import formated_traceback

@@ -1,0 +1,22 @@
+{
+  "modelo": "HuggingFaceTB/SmolLM2-135M-Instruct",
+  "cpu": "Intel64 Family 6 Model 154 Stepping 4, GenuineIntel",
+  "threads": 2,
+  "torch": "2.14.1+cpu",
+  "dtype": "torch.float32",
+  "simd": "AVX2",
+  "ultimas_camadas": 8,
+  "passos": 10,
+  "batch": 1,
+  "max_len": 768,
+  "amostras_truncadas": "0/10",
+  "carga_s": 1.89,
+  "tokenizacao_s": 0.01,
+  "rss_apos_carga_mb": 889,
+  "rss_pico_amostrado_mb": 1006,
+  "tok_s": 200.6,
+  "seg_por_passo": 1.68,
+  "pct_forward": 67.9,
+  "pct_backward": 31.7,
+  "pct_optim": 0.4
+}
