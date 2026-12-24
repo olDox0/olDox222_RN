@@ -31,7 +31,32 @@ def parse_args():
     p.add_argument("--max-len", type=int, default=768)
     p.add_argument("--threads", type=int, default=2)
     p.add_argument("--cache", default="cache_ativacoes")
+    p.add_argument("--full-loss", action="store_true",
+                   help="treina com a loss no texto inteiro (padrão: só na resposta)")
     return p.parse_args()
+
+
+def answer_start(ids, header):
+    """Posição do primeiro token da resposta (após o último cabeçalho assistant)."""
+    n = len(header)
+    for i in range(len(ids) - n, -1, -1):
+        if ids[i:i + n] == header:
+            if i + n < len(ids):
+                return i + n
+            break
+    raise SystemExit("amostra sem resposta (truncada?): aumente --max-len")
+
+
+def compute_loss(model, inputs, ids, start_at):
+    """start_at=None: loss no texto todo. Senão o lm_head só roda na resposta."""
+    target = torch.tensor([ids])
+    if start_at is None:
+        return model(**inputs, labels=target, use_cache=False).loss
+    keep = len(ids) - start_at + 1
+    logits = model(**inputs, logits_to_keep=keep, use_cache=False).logits
+    if logits.shape[1] != keep:
+        raise SystemExit("o modelo ignorou logits_to_keep")
+    return nn.functional.cross_entropy(logits[0, :-1], target[0, start_at:])
 
 
 def main():
@@ -57,6 +82,9 @@ def main():
     pad_id = tokenizer.pad_token_id
     if pad_id is None:
         pad_id = tokenizer.eos_token_id or 0
+
+    header = tokenizer("<|im_start|>assistant\n", add_special_tokens=False)["input_ids"]
+    starts = [answer_start(ids, header) for ids in rows]
 
     def use_prefix():
         body.layers, body.norm = layers[:start], nn.Identity()
@@ -107,11 +135,11 @@ def main():
     epochs = []
     for epoch in range(a.epochs):
         t, losses = time.perf_counter(), []
-        for ids, path in zip(rows, files):
-            loss = model(
-                inputs_embeds=torch.load(path),
-                labels=torch.tensor([ids]), use_cache=False,
-            ).loss
+        for ids, path, s0 in zip(rows, files, starts):
+            loss = compute_loss(
+                model, {"inputs_embeds": torch.load(path)}, ids,
+                None if a.full_loss else s0,
+            )
             loss.backward()
             opt.step()
             opt.zero_grad()
@@ -125,24 +153,46 @@ def main():
         })
         print(epochs[-1], flush=True)
 
-    # 4) comparação justa: os dois modos intercalados, amostra a amostra,
-    # para que variações da máquina pesem igual nos dois
-    def timed_step(cached, ids, path):
-        body.layers, body.norm = (layers[start:] if cached else layers), norm
-        t0 = time.perf_counter()
-        if cached:
-            inputs = {"inputs_embeds": torch.load(path)}
-        else:
-            inputs = {"input_ids": torch.tensor([ids])}
-        model(**inputs, labels=torch.tensor([ids]), use_cache=False).loss.backward()
-        secs = time.perf_counter() - t0
-        model.zero_grad(set_to_none=True)
-        return secs
+    # 4) comparação justa: os modos intercalados, amostra a amostra,
+    # para que variações da máquina pesem igual em todos
+    modes = {
+        "sem_cache": (False, False),
+        "com_cache": (True, False),
+        "com_cache_so_resposta": (True, True),
+    }
 
-    spent = {False: 0.0, True: 0.0}
-    for i, (ids, path) in enumerate(zip(rows, files)):
-        for cached in ((False, True) if i % 2 == 0 else (True, False)):
-            spent[cached] += timed_step(cached, ids, path)
+    def run_step(mode, i):
+        cached, only_answer = modes[mode]
+        body.layers, body.norm = (layers[start:] if cached else layers), norm
+        if cached:
+            inputs = {"inputs_embeds": torch.load(files[i])}
+        else:
+            inputs = {"input_ids": torch.tensor([rows[i]])}
+        compute_loss(model, inputs, rows[i], starts[i] if only_answer else None).backward()
+        model.zero_grad(set_to_none=True)
+
+    names = list(modes)
+    spent = dict.fromkeys(names, 0.0)
+    for i in range(len(rows)):
+        shift = i % len(names)
+        for mode in names[shift:] + names[:shift]:
+            t0 = time.perf_counter()
+            run_step(mode, i)
+            spent[mode] += time.perf_counter() - t0
+
+    # 5) perfil: fora da cronometragem, porque o profiler atrasa a execução
+    top = {}
+    for mode in names:
+        with torch.profiler.profile(activities=[torch.profiler.ProfilerActivity.CPU]) as prof:
+            for i in range(min(3, len(rows))):
+                run_step(mode, i)
+        events = sorted(prof.key_averages(), key=lambda e: e.self_cpu_time_total, reverse=True)
+        all_time = sum(e.self_cpu_time_total for e in events)
+        top[mode] = [{
+            "operacao": e.key, "chamadas": e.count,
+            "tempo_s": round(e.self_cpu_time_total / 1e6, 3),
+            "pct": round(100 * e.self_cpu_time_total / all_time, 1),
+        } for e in events[:3]]
 
     size = sum(f.stat().st_size for f in set(files))
     print(json.dumps({
@@ -153,11 +203,12 @@ def main():
         "mb_por_amostra": round(size / 2**20 / len(set(files)), 3),
         "conferencia_loss": [round(reference, 4), round(split, 4)],
         "epocas": epochs,
-        "comparacao": {
-            "seg_por_passo_sem_cache": round(spent[False] / len(rows), 3),
-            "seg_por_passo_com_cache": round(spent[True] / len(rows), 3),
-            "ganho": round(spent[False] / spent[True], 2),
-        },
+        "loss_no_treino": "texto inteiro" if a.full_loss else "só resposta",
+        "tokens_de_resposta_pct": round(
+            100 * sum(len(r) - s0 for r, s0 in zip(rows, starts)) / sum(map(len, rows)), 1),
+        "seg_por_passo": {m: round(v / len(rows), 3) for m, v in spent.items()},
+        "ganho_vs_sem_cache": {m: round(spent["sem_cache"] / v, 2) for m, v in spent.items()},
+        "top3_operacoes": top,
     }, ensure_ascii=False, indent=2))
 
 
