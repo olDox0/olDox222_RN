@@ -399,7 +399,7 @@ class DatasetBuilder:
     # --- sandbox validation -----------------------------------------------
     def _validate_with_sandbox(
         self, samples: list[Sample], max_retries: int
-    ) -> list[Sample]:
+    ) -> tuple[list[Sample], dict[str, int]]:
         """
         Valida código Python no sandbox. Se falhar, tenta corrigir via LLM.
         Retorna samples validados (com tag) + multi-turno quando houve correção.
@@ -453,7 +453,7 @@ class DatasetBuilder:
                 # Descarta samples que não passaram nem corrigiram
         
         print(f"[SANDBOX] validação: {stats}")
-        return validated
+        return validated, stats
 
     def _has_python_code(self, sample: Sample) -> bool:
         """Verifica se o sample contém código Python."""
@@ -549,10 +549,6 @@ class DatasetBuilder:
         src_list = [Path(s) for s in sources]
         raw_samples = self.load_sources(src_list)
         
-        # Validação via sandbox (se habilitada)
-        if enable_sandbox:
-            raw_samples = self._validate_with_sandbox(raw_samples, max_retries)
-
         # contagem por fonte antes do dedup
         per_source_before: dict[str, int] = {}
         for s in raw_samples:
@@ -565,7 +561,21 @@ class DatasetBuilder:
         else:
             unique = raw_samples
 
-        # contagem por fonte depois do dedup
+        # Contagem por fonte antes do sandbox
+        per_source_unique: dict[str, int] = {}
+        for s in unique:
+            per_source_unique[s.source] = (
+                per_source_unique.get(s.source, 0) + 1
+            )
+
+        sandbox_stats = None
+
+        if enable_sandbox:
+            unique, sandbox_stats = self._validate_with_sandbox(
+                unique, max_retries
+            )
+
+        # contagem por fonte após dedup e validação
         per_source_after: dict[str, int] = {}
         for s in unique:
             per_source_after[s.source] = per_source_after.get(s.source, 0) + 1
@@ -575,6 +585,7 @@ class DatasetBuilder:
 
         # stats
         stats = self._compute_stats(train + val)
+        stats["sandbox"] = sandbox_stats
 
         # manifest
         manifest = DatasetManifest(
@@ -585,7 +596,10 @@ class DatasetBuilder:
                     "path": str(p),
                     "samples_in": per_source_before.get(p.name, 0),
                     "samples_kept": per_source_after.get(p.name, 0),
-                    "samples_dup": per_source_before.get(p.name, 0) - per_source_after.get(p.name, 0),
+                    "samples_dup": (
+                        per_source_before.get(p.name, 0)
+                        - per_source_unique.get(p.name, 0)
+                    ),
                 }
                 for p in src_list
             ],
