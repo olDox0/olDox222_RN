@@ -1,0 +1,31 @@
+{
+  "amostras": 10,
+  "amostras_sem_resposta": 0,
+  "epocas_pedidas": 1,
+  "camadas_treinadas": 8,
+  "threads": 2,
+  "nucleos": "0,2",
+  "flush_denormal": false,
+  "carga_modelo_s": 245.7,
+  "cache_s": 12.6,
+  "cache_reaproveitado": 0,
+  "cache_mb": 9.6,
+  "etapas_pct": {
+    "leitura_cache": 0.8,
+    "forward": 45.1,
+    "backward": 53.7,
+    "otimizador": 0.4
+  },
+  "ram_pico_mb": 2759,
+  "epocas": [
+    {
+      "epoca": 1,
+      "segundos": 19.6,
+      "seg_por_passo": 1.961,
+      "loss_resposta": 0.8873
+    }
+  ],
+  "tempo_total_s": 281.9,
+  "disco_lido_mb": 960.2,
+  "disco_escrito_mb": 975.2
+}

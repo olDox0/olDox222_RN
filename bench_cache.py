@@ -31,6 +31,7 @@ def parse_args():
     p.add_argument("--max-len", type=int, default=768)
     p.add_argument("--threads", type=int, default=2)
     p.add_argument("--cache", default="cache_ativacoes")
+    p.add_argument("--dropout", type=float, default=0.05, help="lora_dropout")
     p.add_argument("--full-loss", action="store_true",
                    help="treina com a loss no texto inteiro (padrão: só na resposta)")
     return p.parse_args()
@@ -71,7 +72,7 @@ def main():
         raise SystemExit(f"--last-layers deve ficar entre 1 e {total - 1}")
     start = total - a.last_layers
     model = get_peft_model(model, LoraConfig(
-        task_type=TaskType.CAUSAL_LM, r=8, lora_alpha=16, lora_dropout=0.05,
+        task_type=TaskType.CAUSAL_LM, r=8, lora_alpha=16, lora_dropout=a.dropout,
         target_modules=["q_proj", "k_proj", "v_proj", "o_proj"],
         layers_to_transform=list(range(start, total)),
     ))
@@ -195,7 +196,9 @@ def main():
         } for e in events[:3]]
 
     size = sum(f.stat().st_size for f in set(files))
+    mean_epoch = sum(e["seg_por_passo"] for e in epochs) / len(epochs)
     print(json.dumps({
+        "dropout": a.dropout,
         "camadas_em_cache": start, "camadas_treinadas": a.last_layers,
         "amostras": len(rows), "amostras_reaproveitadas": reused,
         "cache_s": round(cache_s, 2),
@@ -210,6 +213,8 @@ def main():
         "ganho_vs_sem_cache": {m: round(spent["sem_cache"] / v, 2) for m, v in spent.items()},
         "top3_operacoes": top,
     }, ensure_ascii=False, indent=2))
+    # uma linha só, fácil de filtrar com findstr
+    print(f"RESUMO dropout={a.dropout} seg_por_passo_nas_epocas={mean_epoch:.3f}")
 
 
 if __name__ == "__main__":

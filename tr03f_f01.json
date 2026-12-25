@@ -1,0 +1,3008 @@
+{
+  "experiment": "TR-03F",
+  "tokenization_s": 0.049284899999975096,
+  "cache_build_detail": [
+    {
+      "index": 0,
+      "tokens": 250,
+      "prefix_s": 0.5278968000000077,
+      "clone_s": 8.350000007339986e-05,
+      "write_s": 0.031789899999921545
+    },
+    {
+      "index": 1,
+      "tokens": 526,
+      "prefix_s": 1.0270110999999815,
+      "clone_s": 0.00019540000005235925,
+      "write_s": 0.00293290000001889
+    },
+    {
+      "index": 2,
+      "tokens": 279,
+      "prefix_s": 0.4904774000000316,
+      "clone_s": 9.650000004057802e-05,
+      "write_s": 0.0022232000000030894
+    },
+    {
+      "index": 3,
+      "tokens": 340,
+      "prefix_s": 0.6439285000000154,
+      "clone_s": 0.00014459999999871798,
+      "write_s": 0.002173800000036863
+    },
+    {
+      "index": 4,
+      "tokens": 293,
+      "prefix_s": 0.533180199999947,
+      "clone_s": 7.379999999557185e-05,
+      "write_s": 0.002120500000046377
+    },
+    {
+      "index": 5,
+      "tokens": 397,
+      "prefix_s": 0.739037200000098,
+      "clone_s": 0.00013519999993150122,
+      "write_s": 0.01657799999998133
+    },
+    {
+      "index": 6,
+      "tokens": 232,
+      "prefix_s": 0.37703639999995175,
+      "clone_s": 8.63000000208558e-05,
+      "write_s": 0.0021524999999655847
+    },
+    {
+      "index": 7,
+      "tokens": 320,
+      "prefix_s": 0.5686911999999893,
+      "clone_s": 5.1900000016757986e-05,
+      "write_s": 0.0022296000000778804
+    },
+    {
+      "index": 8,
+      "tokens": 267,
+      "prefix_s": 0.5356193000000076,
+      "clone_s": 8.63000000208558e-05,
+      "write_s": 0.0024333999999726075
+    },
+    {
+      "index": 9,
+      "tokens": 379,
+      "prefix_s": 0.6767408000000614,
+      "clone_s": 0.00012459999993552628,
+      "write_s": 0.002468200000066645
+    }
+  ],
+  "config": {
+    "data": "data/processed/orn_bench/train.jsonl",
+    "model": "HuggingFaceTB/SmolLM2-135M-Instruct",
+    "samples": 10,
+    "epochs": 2,
+    "last_layers": 8,
+    "max_len": 768,
+    "threads": 2,
+    "dropout": 0.0,
+    "seed": 42,
+    "lr": 5e-05,
+    "order": "cached",
+    "profile_steps": 1,
+    "out": "tr03f_f01.json"
+  },
+  "load_s": 3.855035199999975,
+  "train_indices": [
+    2,
+    8,
+    5,
+    6,
+    9,
+    4,
+    0,
+    1
+  ],
+  "validation_indices": [
+    7,
+    3
+  ],
+  "truncated": 0,
+  "cache_build_s": 6.188402900000028,
+  "cache_bytes": 7577462,
+  "rss_peak_sampled_mib": 1094.57421875,
+  "baseline": {
+    "elapsed_s": 26.37025319999998,
+    "epochs": [
+      {
+        "epoch": 1,
+        "train_loss": 1.6745897829532623,
+        "train_s": 11.598793300000011,
+        "step_s": [
+          2.590752400000042,
+          0.9697315999999319,
+          1.482465300000058,
+          0.9071380999999974,
+          1.4553614000000152,
+          1.0954090000000178,
+          0.9733341999999539,
+          2.124070500000016
+        ],
+        "step_detail": [
+          {
+            "index": 2,
+            "tokens": 279,
+            "profiled": true,
+            "input_s": 0.00013909999995576072,
+            "forward_loss_s": 0.7990075000000161,
+            "backward_s": 0.30822969999996985,
+            "optimizer_s": 0.01484600000003411
+          },
+          {
+            "index": 8,
+            "tokens": 267,
+            "profiled": false,
+            "input_s": 8.510000009209762e-05,
+            "forward_loss_s": 0.7054603999999927,
+            "backward_s": 0.257536699999946,
+            "optimizer_s": 0.006014800000002651
+          },
+          {
+            "index": 5,
+            "tokens": 397,
+            "profiled": false,
+            "input_s": 0.00013590000003205205,
+            "forward_loss_s": 1.0683771000000206,
+            "backward_s": 0.4090138999999908,
+            "optimizer_s": 0.004310099999997874
+          },
+          {
+            "index": 6,
+            "tokens": 232,
+            "profiled": false,
+            "input_s": 6.359999997584964e-05,
+            "forward_loss_s": 0.6302196999999978,
+            "backward_s": 0.27240040000003773,
+            "optimizer_s": 0.003978200000005927
+          },
+          {
+            "index": 9,
+            "tokens": 379,
+            "profiled": false,
+            "input_s": 0.00010279999992235389,
+            "forward_loss_s": 1.0017996000000267,
+            "backward_s": 0.44763160000002244,
+            "optimizer_s": 0.0053674999999202555
+          },
+          {
+            "index": 4,
+            "tokens": 293,
+            "profiled": false,
+            "input_s": 7.790000006480113e-05,
+            "forward_loss_s": 0.8182677999999441,
+            "backward_s": 0.2650984999999082,
+            "optimizer_s": 0.011429300000031617
+          },
+          {
+            "index": 0,
+            "tokens": 250,
+            "profiled": false,
+            "input_s": 9.33000000031825e-05,
+            "forward_loss_s": 0.7146532000000434,
+            "backward_s": 0.25405850000004193,
+            "optimizer_s": 0.003996499999971093
+          },
+          {
+            "index": 1,
+            "tokens": 526,
+            "profiled": false,
+            "input_s": 0.00012119999996684783,
+            "forward_loss_s": 1.4942478000000392,
+            "backward_s": 0.6246251999999686,
+            "optimizer_s": 0.0046886000000085915
+          }
+        ],
+        "val_loss": 2.8400332927703857,
+        "val_s": 1.7295817000000397
+      },
+      {
+        "epoch": 2,
+        "train_loss": 1.6647439077496529,
+        "train_s": 11.380699099999902,
+        "step_s": [
+          2.441831900000011,
+          0.989374200000043,
+          1.5064888000000565,
+          0.8493616000000657,
+          1.4571018999999978,
+          1.1052016000001004,
+          0.8733420999999453,
+          2.157462799999962
+        ],
+        "step_detail": [
+          {
+            "index": 2,
+            "tokens": 279,
+            "profiled": true,
+            "input_s": 9.130000000823202e-05,
+            "forward_loss_s": 0.822090899999921,
+            "backward_s": 0.29346979999991163,
+            "optimizer_s": 0.008766400000013164
+          },
+          {
+            "index": 8,
+            "tokens": 267,
+            "profiled": false,
+            "input_s": 8.360000003904133e-05,
+            "forward_loss_s": 0.721862299999998,
+            "backward_s": 0.26080019999994875,
+            "optimizer_s": 0.006075600000031045
+          },
+          {
+            "index": 5,
+            "tokens": 397,
+            "profiled": false,
+            "input_s": 0.00012130000004617614,
+            "forward_loss_s": 1.0629237000000558,
+            "backward_s": 0.43888540000000376,
+            "optimizer_s": 0.004151000000092608
+          },
+          {
+            "index": 6,
+            "tokens": 232,
+            "profiled": false,
+            "input_s": 7.700000003296736e-05,
+            "forward_loss_s": 0.6122021999999561,
+            "backward_s": 0.2323730999999043,
+            "optimizer_s": 0.0042593000000579195
+          },
+          {
+            "index": 9,
+            "tokens": 379,
+            "profiled": false,
+            "input_s": 9.369999997943523e-05,
+            "forward_loss_s": 1.0409727999999632,
+            "backward_s": 0.4101028000000042,
+            "optimizer_s": 0.0054718000000093525
+          },
+          {
+            "index": 4,
+            "tokens": 293,
+            "profiled": false,
+            "input_s": 8.270000000720756e-05,
+            "forward_loss_s": 0.8091252000000395,
+            "backward_s": 0.2893665000000283,
+            "optimizer_s": 0.006196699999918565
+          },
+          {
+            "index": 0,
+            "tokens": 250,
+            "profiled": false,
+            "input_s": 9.250000005067704e-05,
+            "forward_loss_s": 0.6139312000000245,
+            "backward_s": 0.2547079999999369,
+            "optimizer_s": 0.004096300000014708
+          },
+          {
+            "index": 1,
+            "tokens": 526,
+            "profiled": false,
+            "input_s": 0.0001612000000932312,
+            "forward_loss_s": 1.5027173999999377,
+            "backward_s": 0.6477267000000211,
+            "optimizer_s": 0.006370599999968363
+          }
+        ],
+        "val_loss": 2.8276973962783813,
+        "val_s": 1.6540264999999863
+      }
+    ]
+  },
+  "cached": {
+    "elapsed_s": 13.336239599999999,
+    "epochs": [
+      {
+        "epoch": 1,
+        "train_loss": 1.6745897829532623,
+        "train_s": 6.178008500000033,
+        "step_s": [
+          1.4741913000000295,
+          0.5357490999999754,
+          0.7608339000000797,
+          0.4710867999999664,
+          0.7480088999999452,
+          0.5415931,
+          0.4712422999999717,
+          1.1747442000000774
+        ],
+        "step_detail": [
+          {
+            "index": 2,
+            "tokens": 279,
+            "profiled": true,
+            "input_s": 0.018473499999913656,
+            "forward_loss_s": 0.23239230000001498,
+            "backward_s": 0.280021300000044,
+            "optimizer_s": 0.031158399999981157
+          },
+          {
+            "index": 8,
+            "tokens": 267,
+            "profiled": false,
+            "input_s": 0.02188499999999749,
+            "forward_loss_s": 0.23140300000000025,
+            "backward_s": 0.2762034999999514,
+            "optimizer_s": 0.005328299999973751
+          },
+          {
+            "index": 5,
+            "tokens": 397,
+            "profiled": false,
+            "input_s": 0.022466199999939818,
+            "forward_loss_s": 0.31068630000004305,
+            "backward_s": 0.42269790000000285,
+            "optimizer_s": 0.0042554999999993015
+          },
+          {
+            "index": 6,
+            "tokens": 232,
+            "profiled": false,
+            "input_s": 0.020834599999943748,
+            "forward_loss_s": 0.2430156000000352,
+            "backward_s": 0.20224769999992986,
+            "optimizer_s": 0.003977200000008452
+          },
+          {
+            "index": 9,
+            "tokens": 379,
+            "profiled": false,
+            "input_s": 0.018838099999925362,
+            "forward_loss_s": 0.3241621000000805,
+            "backward_s": 0.39807439999992766,
+            "optimizer_s": 0.006311700000082965
+          },
+          {
+            "index": 4,
+            "tokens": 293,
+            "profiled": false,
+            "input_s": 0.016878300000030322,
+            "forward_loss_s": 0.2519671999999673,
+            "backward_s": 0.26705580000009377,
+            "optimizer_s": 0.004951499999947373
+          },
+          {
+            "index": 0,
+            "tokens": 250,
+            "profiled": false,
+            "input_s": 0.01630220000004101,
+            "forward_loss_s": 0.2131623000000218,
+            "backward_s": 0.2358211000000665,
+            "optimizer_s": 0.005249199999980192
+          },
+          {
+            "index": 1,
+            "tokens": 526,
+            "profiled": false,
+            "input_s": 0.021483399999965513,
+            "forward_loss_s": 0.49589000000003125,
+            "backward_s": 0.6511879000000818,
+            "optimizer_s": 0.005412900000010268
+          }
+        ],
+        "val_loss": 2.8400332927703857,
+        "val_s": 0.5297339999999622
+      },
+      {
+        "epoch": 2,
+        "train_loss": 1.6647439077496529,
+        "train_s": 6.106397199999947,
+        "step_s": [
+          1.52432239999996,
+          0.5042439000000059,
+          0.7779845999999679,
+          0.4594737999999552,
+          0.7772489000000178,
+          0.567477800000006,
+          0.41931769999996504,
+          1.0757826999999907
+        ],
+        "step_detail": [
+          {
+            "index": 2,
+            "tokens": 279,
+            "profiled": true,
+            "input_s": 0.0014693000000534084,
+            "forward_loss_s": 0.26779549999992014,
+            "backward_s": 0.2961111999999275,
+            "optimizer_s": 0.006687100000021928
+          },
+          {
+            "index": 8,
+            "tokens": 267,
+            "profiled": false,
+            "input_s": 0.0010097000000541811,
+            "forward_loss_s": 0.22473039999999855,
+            "backward_s": 0.27184219999992365,
+            "optimizer_s": 0.005955599999992955
+          },
+          {
+            "index": 5,
+            "tokens": 397,
+            "profiled": false,
+            "input_s": 0.001531699999986813,
+            "forward_loss_s": 0.32584459999998217,
+            "backward_s": 0.4435488000000305,
+            "optimizer_s": 0.006235199999991892
+          },
+          {
+            "index": 6,
+            "tokens": 232,
+            "profiled": false,
+            "input_s": 0.0012433000000555694,
+            "forward_loss_s": 0.1896216000000095,
+            "backward_s": 0.2627966000000015,
+            "optimizer_s": 0.004993099999978767
+          },
+          {
+            "index": 9,
+            "tokens": 379,
+            "profiled": false,
+            "input_s": 0.0012925999999424675,
+            "forward_loss_s": 0.36049419999994825,
+            "backward_s": 0.40856300000007195,
+            "optimizer_s": 0.006103299999949741
+          },
+          {
+            "index": 4,
+            "tokens": 293,
+            "profiled": false,
+            "input_s": 0.0015770999999631385,
+            "forward_loss_s": 0.2746518000000151,
+            "backward_s": 0.2855372999999872,
+            "optimizer_s": 0.004907000000002881
+          },
+          {
+            "index": 0,
+            "tokens": 250,
+            "profiled": false,
+            "input_s": 0.0011600999999927808,
+            "forward_loss_s": 0.1866436000000249,
+            "backward_s": 0.22477249999997184,
+            "optimizer_s": 0.006125800000063464
+          },
+          {
+            "index": 1,
+            "tokens": 526,
+            "profiled": false,
+            "input_s": 0.0014191999999866312,
+            "forward_loss_s": 0.4733330000000251,
+            "backward_s": 0.5948621000000003,
+            "optimizer_s": 0.005401100000085535
+          }
+        ],
+        "val_loss": 2.8276973962783813,
+        "val_s": 0.5172329000000673
+      }
+    ]
+  },
+  "speedup_including_cache": 1.3506138819187057,
+  "parameter_relative_l2": 0.0,
+  "note": "Validation included in elapsed; cache build includes validation rows. Single paired run, baseline first; thermal conditions uncontrolled.",
+  "timing_summary": {
+    "baseline": {
+      "input_s": 0.0016222000002699133,
+      "forward_loss_s": 14.417858799999976,
+      "backward_s": 5.666026999999644,
+      "optimizer_s": 0.10001870000007784,
+      "validation_s": 3.383608200000026
+    },
+    "cached": {
+      "input_s": 0.1678642999997919,
+      "forward_loss_s": 4.605793500000118,
+      "backward_s": 5.521343300000012,
+      "optimizer_s": 0.11305290000007062,
+      "validation_s": 1.0469669000000295
+    },
+    "build": {
+      "prefix_s": 6.119618900000091,
+      "clone_s": 0.001078100000086124,
+      "write_s": 0.06710200000009081
+    }
+  },
+  "profiles": [
+    {
+      "mode": "cached",
+      "epoch": 1,
+      "index": 2,
+      "tokens": 279,
+      "top_operations": [
+        {
+          "name": "aten::mm",
+          "calls": 300,
+          "cpu_total_ms": 315.03040000000044,
+          "cpu_self_ms": 314.92060000000106,
+          "memory_self_bytes": 127208448
+        },
+        {
+          "name": "aten::_scaled_dot_product_flash_attention_for_cpu_backward",
+          "calls": 8,
+          "cpu_total_ms": 52.96979999999993,
+          "cpu_self_ms": 51.95289999999991,
+          "memory_self_bytes": -2287616
+        },
+        {
+          "name": "aten::mul",
+          "calls": 300,
+          "cpu_total_ms": 24.072299999999785,
+          "cpu_self_ms": 22.710799999999477,
+          "memory_self_bytes": 169453048
+        },
+        {
+          "name": "aten::_scaled_dot_product_flash_attention_for_cpu",
+          "calls": 8,
+          "cpu_total_ms": 18.808500000000006,
+          "cpu_self_ms": 18.54940000000001,
+          "memory_self_bytes": -1413120
+        },
+        {
+          "name": "Optimizer.step#AdamW.step",
+          "calls": 1,
+          "cpu_total_ms": 31.080099999999977,
+          "cpu_self_ms": 18.532500000002678,
+          "memory_self_bytes": -1966080
+        },
+        {
+          "name": "aten::add",
+          "calls": 105,
+          "cpu_total_ms": 4.616100000000082,
+          "cpu_self_ms": 4.4826000000000965,
+          "memory_self_bytes": 45661072
+        },
+        {
+          "name": "aten::add_",
+          "calls": 219,
+          "cpu_total_ms": 5.146699999999837,
+          "cpu_self_ms": 4.326899999999325,
+          "memory_self_bytes": -512
+        },
+        {
+          "name": "aten::silu_backward",
+          "calls": 8,
+          "cpu_total_ms": 4.285099999999977,
+          "cpu_self_ms": 4.285099999999977,
+          "memory_self_bytes": 13713408
+        },
+        {
+          "name": "aten::silu",
+          "calls": 8,
+          "cpu_total_ms": 4.020299999999974,
+          "cpu_self_ms": 4.020299999999974,
+          "memory_self_bytes": 13713408
+        },
+        {
+          "name": "aten::empty_strided",
+          "calls": 607,
+          "cpu_total_ms": 3.8235000000022374,
+          "cpu_self_ms": 3.8235000000022374,
+          "memory_self_bytes": 7113832
+        },
+        {
+          "name": "aten::copy_",
+          "calls": 538,
+          "cpu_total_ms": 3.3912999999992426,
+          "cpu_self_ms": 3.3912999999992426,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::fill_",
+          "calls": 94,
+          "cpu_total_ms": 2.9074999999999345,
+          "cpu_self_ms": 2.9074999999999345,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "autograd::engine::evaluate_function: ScaledDotProductFlashAttentionForCpuBackward0",
+          "calls": 8,
+          "cpu_total_ms": 56.19690000000002,
+          "cpu_self_ms": 2.872600000000035,
+          "memory_self_bytes": -18936288
+        },
+        {
+          "name": "autograd::engine::evaluate_function: MulBackward0",
+          "calls": 104,
+          "cpu_total_ms": 16.438800000000164,
+          "cpu_self_ms": 2.538399999999965,
+          "memory_self_bytes": -96565504
+        },
+        {
+          "name": "aten::t",
+          "calls": 428,
+          "cpu_total_ms": 3.7605999999993727,
+          "cpu_self_ms": 2.493299999999435,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::_log_softmax",
+          "calls": 1,
+          "cpu_total_ms": 2.4927000000000117,
+          "cpu_self_ms": 2.4927000000000117,
+          "memory_self_bytes": 4128768
+        },
+        {
+          "name": "aten::div",
+          "calls": 80,
+          "cpu_total_ms": 2.995200000000594,
+          "cpu_self_ms": 2.448700000000419,
+          "memory_self_bytes": 11267776
+        },
+        {
+          "name": "aten::_log_softmax_backward_data",
+          "calls": 1,
+          "cpu_total_ms": 2.153,
+          "cpu_self_ms": 2.153,
+          "memory_self_bytes": 4128768
+        },
+        {
+          "name": "autograd::engine::evaluate_function: MmBackward0",
+          "calls": 118,
+          "cpu_total_ms": 157.4473000000002,
+          "cpu_self_ms": 1.9167000000000116,
+          "memory_self_bytes": -59321856
+        },
+        {
+          "name": "aten::sum",
+          "calls": 33,
+          "cpu_total_ms": 1.9826999999999462,
+          "cpu_self_ms": 1.846899999999936,
+          "memory_self_bytes": 17856
+        },
+        {
+          "name": "MulBackward0",
+          "calls": 104,
+          "cpu_total_ms": 11.569200000000128,
+          "cpu_self_ms": 1.7271000000001513,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::_to_copy",
+          "calls": 470,
+          "cpu_total_ms": 3.2940999999993803,
+          "cpu_self_ms": 1.6473999999978077,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "MmBackward0",
+          "calls": 118,
+          "cpu_total_ms": 155.53060000000022,
+          "cpu_self_ms": 1.5723000000003375,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::neg",
+          "calls": 32,
+          "cpu_total_ms": 1.5579999999998981,
+          "cpu_self_ms": 1.5579999999998981,
+          "memory_self_bytes": 6856704
+        },
+        {
+          "name": "aten::view",
+          "calls": 405,
+          "cpu_total_ms": 1.4967000000001462,
+          "cpu_self_ms": 1.4967000000001462,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::sqrt",
+          "calls": 64,
+          "cpu_total_ms": 1.4489000000000234,
+          "cpu_self_ms": 1.4489000000000234,
+          "memory_self_bytes": 983040
+        },
+        {
+          "name": "aten::transpose",
+          "calls": 613,
+          "cpu_total_ms": 2.0324000000004054,
+          "cpu_self_ms": 1.3888000000005631,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::cat",
+          "calls": 18,
+          "cpu_total_ms": 1.5546000000000204,
+          "cpu_self_ms": 1.3610999999999513,
+          "memory_self_bytes": 6930368
+        },
+        {
+          "name": "aten::pow",
+          "calls": 49,
+          "cpu_total_ms": 1.9504999999999746,
+          "cpu_self_ms": 1.2923000000000975,
+          "memory_self_bytes": 21230784
+        },
+        {
+          "name": "aten::matmul",
+          "calls": 122,
+          "cpu_total_ms": 165.18349999999998,
+          "cpu_self_ms": 1.1996999999999824,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "autograd::engine::evaluate_function: ViewBackward0",
+          "calls": 147,
+          "cpu_total_ms": 5.52529999999993,
+          "cpu_self_ms": 1.178500000000291,
+          "memory_self_bytes": -54425088
+        },
+        {
+          "name": "aten::select_backward",
+          "calls": 1,
+          "cpu_total_ms": 1.8552000000000117,
+          "cpu_self_ms": 1.1139000000000232,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::reshape",
+          "calls": 396,
+          "cpu_total_ms": 3.0397999999993264,
+          "cpu_self_ms": 1.0769999999992033,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::mul_",
+          "calls": 128,
+          "cpu_total_ms": 1.7788000000000466,
+          "cpu_self_ms": 0.9947000000010011,
+          "memory_self_bytes": -512
+        },
+        {
+          "name": "autograd::engine::evaluate_function: PowBackward0",
+          "calls": 16,
+          "cpu_total_ms": 4.984299999999989,
+          "cpu_self_ms": 0.9799000000001397,
+          "memory_self_bytes": -30855168
+        },
+        {
+          "name": "RsqrtBackward0",
+          "calls": 16,
+          "cpu_total_ms": 1.7908000000000466,
+          "cpu_self_ms": 0.9184000000002561,
+          "memory_self_bytes": -35712
+        },
+        {
+          "name": "aten::to",
+          "calls": 655,
+          "cpu_total_ms": 4.161399999999602,
+          "cpu_self_ms": 0.8673000000002212,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::as_strided",
+          "calls": 795,
+          "cpu_total_ms": 0.8631999999997061,
+          "cpu_self_ms": 0.8631999999997061,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::lerp_",
+          "calls": 64,
+          "cpu_total_ms": 0.8115999999996275,
+          "cpu_self_ms": 0.8115999999996275,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "SliceBackward0",
+          "calls": 34,
+          "cpu_total_ms": 4.323700000000186,
+          "cpu_self_ms": 0.7878000000001047,
+          "memory_self_bytes": 0
+        }
+      ],
+      "modules": [
+        {
+          "name": "module::base_model.model.lm_head",
+          "calls": 1,
+          "cpu_total_ms": 18.63919999999998,
+          "cpu_self_ms": 0.21829999999998836,
+          "memory_self_bytes": 0
+        }
+      ]
+    },
+    {
+      "mode": "cached",
+      "epoch": 2,
+      "index": 2,
+      "tokens": 279,
+      "top_operations": [
+        {
+          "name": "aten::mm",
+          "calls": 300,
+          "cpu_total_ms": 367.47489999999954,
+          "cpu_self_ms": 367.3594000000004,
+          "memory_self_bytes": 127208448
+        },
+        {
+          "name": "aten::_scaled_dot_product_flash_attention_for_cpu_backward",
+          "calls": 8,
+          "cpu_total_ms": 53.421899999999965,
+          "cpu_self_ms": 52.28769999999984,
+          "memory_self_bytes": -2287616
+        },
+        {
+          "name": "aten::mul",
+          "calls": 300,
+          "cpu_total_ms": 27.908199999999844,
+          "cpu_self_ms": 26.48180000000022,
+          "memory_self_bytes": 169453048
+        },
+        {
+          "name": "aten::_scaled_dot_product_flash_attention_for_cpu",
+          "calls": 8,
+          "cpu_total_ms": 23.835299999999982,
+          "cpu_self_ms": 23.572999999999958,
+          "memory_self_bytes": -1413120
+        },
+        {
+          "name": "aten::add",
+          "calls": 105,
+          "cpu_total_ms": 5.404600000000004,
+          "cpu_self_ms": 5.270499999999985,
+          "memory_self_bytes": 45661072
+        },
+        {
+          "name": "aten::copy_",
+          "calls": 538,
+          "cpu_total_ms": 3.9276999999999225,
+          "cpu_self_ms": 3.9276999999999225,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::add_",
+          "calls": 219,
+          "cpu_total_ms": 4.497800000000105,
+          "cpu_self_ms": 3.9162000000005937,
+          "memory_self_bytes": -512
+        },
+        {
+          "name": "aten::silu_backward",
+          "calls": 8,
+          "cpu_total_ms": 3.813700000000012,
+          "cpu_self_ms": 3.813700000000012,
+          "memory_self_bytes": 13713408
+        },
+        {
+          "name": "autograd::engine::evaluate_function: ScaledDotProductFlashAttentionForCpuBackward0",
+          "calls": 8,
+          "cpu_total_ms": 57.16679999999999,
+          "cpu_self_ms": 3.65420000000007,
+          "memory_self_bytes": -18936288
+        },
+        {
+          "name": "aten::fill_",
+          "calls": 94,
+          "cpu_total_ms": 3.5327999999997663,
+          "cpu_self_ms": 3.5327999999997663,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::silu",
+          "calls": 8,
+          "cpu_total_ms": 3.429199999999986,
+          "cpu_self_ms": 3.429199999999986,
+          "memory_self_bytes": 13713408
+        },
+        {
+          "name": "autograd::engine::evaluate_function: MmBackward0",
+          "calls": 118,
+          "cpu_total_ms": 181.04529999999983,
+          "cpu_self_ms": 3.3622999999996392,
+          "memory_self_bytes": -59321856
+        },
+        {
+          "name": "aten::div",
+          "calls": 80,
+          "cpu_total_ms": 3.5074999999999417,
+          "cpu_self_ms": 2.994799999999872,
+          "memory_self_bytes": 11267776
+        },
+        {
+          "name": "Optimizer.step#AdamW.step",
+          "calls": 1,
+          "cpu_total_ms": 6.609699999999953,
+          "cpu_self_ms": 2.3886000000004426,
+          "memory_self_bytes": -1966080
+        },
+        {
+          "name": "aten::_log_softmax",
+          "calls": 1,
+          "cpu_total_ms": 2.0312999999999883,
+          "cpu_self_ms": 2.0312999999999883,
+          "memory_self_bytes": 4128768
+        },
+        {
+          "name": "aten::view",
+          "calls": 405,
+          "cpu_total_ms": 1.8945000000000305,
+          "cpu_self_ms": 1.8945000000000305,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::sum",
+          "calls": 33,
+          "cpu_total_ms": 2.012900000000004,
+          "cpu_self_ms": 1.871900000000168,
+          "memory_self_bytes": 17856
+        },
+        {
+          "name": "autograd::engine::evaluate_function: MulBackward0",
+          "calls": 104,
+          "cpu_total_ms": 16.881499999999594,
+          "cpu_self_ms": 1.7488000000008033,
+          "memory_self_bytes": -96565504
+        },
+        {
+          "name": "aten::t",
+          "calls": 428,
+          "cpu_total_ms": 2.972299999998694,
+          "cpu_self_ms": 1.7219999999986795,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::_to_copy",
+          "calls": 470,
+          "cpu_total_ms": 3.1074000000016104,
+          "cpu_self_ms": 1.6150000000024416,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "MmBackward0",
+          "calls": 118,
+          "cpu_total_ms": 177.68300000000016,
+          "cpu_self_ms": 1.5457000000010013,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::pow",
+          "calls": 49,
+          "cpu_total_ms": 2.3849000000001053,
+          "cpu_self_ms": 1.539700000000169,
+          "memory_self_bytes": 21230784
+        },
+        {
+          "name": "aten::_log_softmax_backward_data",
+          "calls": 1,
+          "cpu_total_ms": 1.5382000000000116,
+          "cpu_self_ms": 1.5382000000000116,
+          "memory_self_bytes": 4128768
+        },
+        {
+          "name": "aten::cat",
+          "calls": 18,
+          "cpu_total_ms": 1.6351000000000295,
+          "cpu_self_ms": 1.442900000000046,
+          "memory_self_bytes": 6930368
+        },
+        {
+          "name": "autograd::engine::evaluate_function: ViewBackward0",
+          "calls": 147,
+          "cpu_total_ms": 6.38870000000007,
+          "cpu_self_ms": 1.435500000000233,
+          "memory_self_bytes": -54425088
+        },
+        {
+          "name": "aten::matmul",
+          "calls": 122,
+          "cpu_total_ms": 196.02239999999992,
+          "cpu_self_ms": 1.3977999999999182,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::transpose",
+          "calls": 613,
+          "cpu_total_ms": 2.0763999999999756,
+          "cpu_self_ms": 1.3778000000009092,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::neg",
+          "calls": 32,
+          "cpu_total_ms": 1.3743000000001049,
+          "cpu_self_ms": 1.3743000000001049,
+          "memory_self_bytes": 6856704
+        },
+        {
+          "name": "module::base_model.model.model.layers.2.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 14.603,
+          "cpu_self_ms": 1.294099999999962,
+          "memory_self_bytes": -8999392
+        },
+        {
+          "name": "module::base_model.model.model.layers.3.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 12.455,
+          "cpu_self_ms": 1.0769999999999564,
+          "memory_self_bytes": -8999392
+        },
+        {
+          "name": "module::base_model.model.model.layers.1.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 9.788599999999999,
+          "cpu_self_ms": 0.9469999999999927,
+          "memory_self_bytes": -8999392
+        },
+        {
+          "name": "aten::reshape",
+          "calls": 396,
+          "cpu_total_ms": 3.63000000000048,
+          "cpu_self_ms": 0.9311000000002423,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "autograd::engine::evaluate_function: PowBackward0",
+          "calls": 16,
+          "cpu_total_ms": 4.498399999999907,
+          "cpu_self_ms": 0.9219999999999418,
+          "memory_self_bytes": -30855168
+        },
+        {
+          "name": "aten::as_strided",
+          "calls": 795,
+          "cpu_total_ms": 0.9143999999988005,
+          "cpu_self_ms": 0.9143999999988005,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "autograd::engine::evaluate_function: SiluBackward0",
+          "calls": 8,
+          "cpu_total_ms": 4.738400000000081,
+          "cpu_self_ms": 0.8520000000001746,
+          "memory_self_bytes": -27426816
+        },
+        {
+          "name": "module::base_model.model.model.layers.0.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 11.906300000000002,
+          "cpu_self_ms": 0.7729000000000015,
+          "memory_self_bytes": -8999392
+        },
+        {
+          "name": "module::base_model.model.model.layers.5.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 12.861,
+          "cpu_self_ms": 0.7693000000000757,
+          "memory_self_bytes": -8999392
+        },
+        {
+          "name": "module::base_model.model.model.layers.6.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 11.355600000000006,
+          "cpu_self_ms": 0.7565,
+          "memory_self_bytes": -8999392
+        },
+        {
+          "name": "module::base_model.model.model.layers.4.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 12.490200000000012,
+          "cpu_self_ms": 0.7420999999999185,
+          "memory_self_bytes": -8999392
+        },
+        {
+          "name": "aten::_unsafe_view",
+          "calls": 138,
+          "cpu_total_ms": 0.7389999999999614,
+          "cpu_self_ms": 0.7389999999999614,
+          "memory_self_bytes": 0
+        }
+      ],
+      "modules": [
+        {
+          "name": "module::base_model.model.model.layers.0.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 1.3061999999999998,
+          "cpu_self_ms": 0.1364999999999991,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.0.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 11.906300000000002,
+          "cpu_self_ms": 0.7729000000000015,
+          "memory_self_bytes": -8999392
+        },
+        {
+          "name": "module::base_model.model.model.layers.0.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.38879999999999926,
+          "cpu_self_ms": 0.11890000000000145,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.0.mlp",
+          "calls": 1,
+          "cpu_total_ms": 18.5184,
+          "cpu_self_ms": 0.252,
+          "memory_self_bytes": -1714176
+        },
+        {
+          "name": "module::base_model.model.model.layers.1.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.5939000000000014,
+          "cpu_self_ms": 0.147,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.1.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 9.788599999999999,
+          "cpu_self_ms": 0.9469999999999927,
+          "memory_self_bytes": -8999392
+        },
+        {
+          "name": "module::base_model.model.model.layers.1.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.3928000000000029,
+          "cpu_self_ms": 0.13329999999999564,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.1.mlp",
+          "calls": 1,
+          "cpu_total_ms": 13.813,
+          "cpu_self_ms": 0.21,
+          "memory_self_bytes": -1714176
+        },
+        {
+          "name": "module::base_model.model.model.layers.2.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.34319999999999706,
+          "cpu_self_ms": 0.1195,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.2.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 14.603,
+          "cpu_self_ms": 1.294099999999962,
+          "memory_self_bytes": -8999392
+        },
+        {
+          "name": "module::base_model.model.model.layers.2.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.6952999999999884,
+          "cpu_self_ms": 0.14899999999998545,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.2.mlp",
+          "calls": 1,
+          "cpu_total_ms": 13.76459999999999,
+          "cpu_self_ms": 0.21159999999999127,
+          "memory_self_bytes": -1714176
+        },
+        {
+          "name": "module::base_model.model.model.layers.3.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.3548000000000029,
+          "cpu_self_ms": 0.12429999999998836,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.3.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 12.455,
+          "cpu_self_ms": 1.0769999999999564,
+          "memory_self_bytes": -8999392
+        },
+        {
+          "name": "module::base_model.model.model.layers.3.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.4775,
+          "cpu_self_ms": 0.16540000000000873,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.3.mlp",
+          "calls": 1,
+          "cpu_total_ms": 21.272399999999994,
+          "cpu_self_ms": 0.28349999999998543,
+          "memory_self_bytes": -1714176
+        },
+        {
+          "name": "module::base_model.model.model.layers.4.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.46280000000000293,
+          "cpu_self_ms": 0.1494000000000233,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.4.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 12.490200000000012,
+          "cpu_self_ms": 0.7420999999999185,
+          "memory_self_bytes": -8999392
+        },
+        {
+          "name": "module::base_model.model.model.layers.4.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.5058999999999941,
+          "cpu_self_ms": 0.1325,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.4.mlp",
+          "calls": 1,
+          "cpu_total_ms": 21.06679999999999,
+          "cpu_self_ms": 0.21959999999997673,
+          "memory_self_bytes": -1714176
+        },
+        {
+          "name": "module::base_model.model.model.layers.5.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.475,
+          "cpu_self_ms": 0.1519999999999709,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.5.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 12.861,
+          "cpu_self_ms": 0.7693000000000757,
+          "memory_self_bytes": -8999392
+        },
+        {
+          "name": "module::base_model.model.model.layers.5.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.37370000000001163,
+          "cpu_self_ms": 0.10660000000003493,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.5.mlp",
+          "calls": 1,
+          "cpu_total_ms": 20.387800000000016,
+          "cpu_self_ms": 0.2695000000000291,
+          "memory_self_bytes": -1714176
+        },
+        {
+          "name": "module::base_model.model.model.layers.6.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.6166000000000058,
+          "cpu_self_ms": 0.15219999999998254,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.6.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 11.355600000000006,
+          "cpu_self_ms": 0.7565,
+          "memory_self_bytes": -8999392
+        },
+        {
+          "name": "module::base_model.model.model.layers.6.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.263,
+          "cpu_self_ms": 0.08569999999995344,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.6.mlp",
+          "calls": 1,
+          "cpu_total_ms": 11.237200000000012,
+          "cpu_self_ms": 0.1668999999999942,
+          "memory_self_bytes": -1714176
+        },
+        {
+          "name": "module::base_model.model.model.layers.7.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.3185,
+          "cpu_self_ms": 0.10389999999996508,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.7.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 8.753,
+          "cpu_self_ms": 0.6510999999999767,
+          "memory_self_bytes": -8999392
+        },
+        {
+          "name": "module::base_model.model.model.layers.7.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.286,
+          "cpu_self_ms": 0.09230000000001747,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.7.mlp",
+          "calls": 1,
+          "cpu_total_ms": 12.946899999999994,
+          "cpu_self_ms": 0.37429999999998836,
+          "memory_self_bytes": -1714176
+        },
+        {
+          "name": "module::base_model.model.model.norm",
+          "calls": 1,
+          "cpu_total_ms": 0.438,
+          "cpu_self_ms": 0.1545,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.lm_head",
+          "calls": 1,
+          "cpu_total_ms": 22.683,
+          "cpu_self_ms": 0.12819999999998255,
+          "memory_self_bytes": 0
+        }
+      ]
+    },
+    {
+      "mode": "baseline",
+      "epoch": 1,
+      "index": 2,
+      "tokens": 279,
+      "top_operations": [
+        {
+          "name": "aten::mm",
+          "calls": 454,
+          "cpu_total_ms": 783.9617000000003,
+          "cpu_self_ms": 783.7887000000011,
+          "memory_self_bytes": 254486016
+        },
+        {
+          "name": "aten::_scaled_dot_product_flash_attention_for_cpu",
+          "calls": 30,
+          "cpu_total_ms": 80.16909999999989,
+          "cpu_self_ms": 79.19910000000031,
+          "memory_self_bytes": -5299200
+        },
+        {
+          "name": "aten::_scaled_dot_product_flash_attention_for_cpu_backward",
+          "calls": 8,
+          "cpu_total_ms": 58.597999999999885,
+          "cpu_self_ms": 57.38539999999979,
+          "memory_self_bytes": -2287616
+        },
+        {
+          "name": "aten::mul",
+          "calls": 498,
+          "cpu_total_ms": 39.386200000000194,
+          "cpu_self_ms": 37.998700000000234,
+          "memory_self_bytes": 301444600
+        },
+        {
+          "name": "aten::silu",
+          "calls": 30,
+          "cpu_total_ms": 12.382199999999848,
+          "cpu_self_ms": 12.382199999999848,
+          "memory_self_bytes": 51425280
+        },
+        {
+          "name": "aten::add",
+          "calls": 237,
+          "cpu_total_ms": 11.253900000000714,
+          "cpu_self_ms": 10.767200000000729,
+          "memory_self_bytes": 92849840
+        },
+        {
+          "name": "Optimizer.step#AdamW.step",
+          "calls": 1,
+          "cpu_total_ms": 14.757899999999907,
+          "cpu_self_ms": 5.217700000001351,
+          "memory_self_bytes": -1966080
+        },
+        {
+          "name": "aten::sum",
+          "calls": 77,
+          "cpu_total_ms": 5.336799999999462,
+          "cpu_self_ms": 5.0032999999993235,
+          "memory_self_bytes": 17856
+        },
+        {
+          "name": "aten::pow",
+          "calls": 93,
+          "cpu_total_ms": 5.481900000000207,
+          "cpu_self_ms": 4.547400000000422,
+          "memory_self_bytes": 49514688
+        },
+        {
+          "name": "aten::cat",
+          "calls": 62,
+          "cpu_total_ms": 5.277700000000224,
+          "cpu_self_ms": 4.412700000000308,
+          "memory_self_bytes": 25786304
+        },
+        {
+          "name": "aten::add_",
+          "calls": 219,
+          "cpu_total_ms": 5.636399999999092,
+          "cpu_self_ms": 4.366399999998394,
+          "memory_self_bytes": -512
+        },
+        {
+          "name": "aten::copy_",
+          "calls": 626,
+          "cpu_total_ms": 4.17780000000142,
+          "cpu_self_ms": 4.17780000000142,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::fill_",
+          "calls": 138,
+          "cpu_total_ms": 4.029599999999882,
+          "cpu_self_ms": 4.029599999999882,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::matmul",
+          "calls": 276,
+          "cpu_total_ms": 606.8612000000002,
+          "cpu_self_ms": 3.8882000000003516,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::div",
+          "calls": 80,
+          "cpu_total_ms": 4.428899999999441,
+          "cpu_self_ms": 3.7780999999990454,
+          "memory_self_bytes": 11267776
+        },
+        {
+          "name": "aten::silu_backward",
+          "calls": 8,
+          "cpu_total_ms": 3.5775,
+          "cpu_self_ms": 3.5775,
+          "memory_self_bytes": 13713408
+        },
+        {
+          "name": "autograd::engine::evaluate_function: MmBackward0",
+          "calls": 118,
+          "cpu_total_ms": 189.69449999999966,
+          "cpu_self_ms": 3.0002999999985334,
+          "memory_self_bytes": -59321856
+        },
+        {
+          "name": "aten::neg",
+          "calls": 76,
+          "cpu_total_ms": 2.7414000000001817,
+          "cpu_self_ms": 2.7414000000001817,
+          "memory_self_bytes": 16284672
+        },
+        {
+          "name": "aten::t",
+          "calls": 582,
+          "cpu_total_ms": 4.830400000000928,
+          "cpu_self_ms": 2.7152000000008285,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::transpose",
+          "calls": 987,
+          "cpu_total_ms": 3.8563999999998178,
+          "cpu_self_ms": 2.6488999999973175,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::_to_copy",
+          "calls": 558,
+          "cpu_total_ms": 5.012300000000095,
+          "cpu_self_ms": 2.64289999999886,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::view",
+          "calls": 649,
+          "cpu_total_ms": 2.2537000000008964,
+          "cpu_self_ms": 2.2537000000008964,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "autograd::engine::evaluate_function: ScaledDotProductFlashAttentionForCpuBackward0",
+          "calls": 8,
+          "cpu_total_ms": 60.5593000000004,
+          "cpu_self_ms": 1.8712000000005355,
+          "memory_self_bytes": -18936288
+        },
+        {
+          "name": "aten::as_strided",
+          "calls": 1391,
+          "cpu_total_ms": 1.61550000000343,
+          "cpu_self_ms": 1.61550000000343,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::empty_strided",
+          "calls": 717,
+          "cpu_total_ms": 1.5834000000008905,
+          "cpu_self_ms": 1.5834000000008905,
+          "memory_self_bytes": 21256136
+        },
+        {
+          "name": "autograd::engine::evaluate_function: MulBackward0",
+          "calls": 104,
+          "cpu_total_ms": 15.773499999998835,
+          "cpu_self_ms": 1.5670999999991617,
+          "memory_self_bytes": -96565504
+        },
+        {
+          "name": "autograd::engine::evaluate_function: SiluBackward0",
+          "calls": 8,
+          "cpu_total_ms": 5.177800000000047,
+          "cpu_self_ms": 1.5476000000000931,
+          "memory_self_bytes": -27426816
+        },
+        {
+          "name": "aten::linear",
+          "calls": 275,
+          "cpu_total_ms": 611.3057999999994,
+          "cpu_self_ms": 1.494599999999172,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "MmBackward0",
+          "calls": 118,
+          "cpu_total_ms": 186.6942000000011,
+          "cpu_self_ms": 1.484900000000489,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::reshape",
+          "calls": 573,
+          "cpu_total_ms": 4.042899999999155,
+          "cpu_self_ms": 1.3625999999972402,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::_log_softmax",
+          "calls": 1,
+          "cpu_total_ms": 1.3135999999999768,
+          "cpu_self_ms": 1.3135999999999768,
+          "memory_self_bytes": 4128768
+        },
+        {
+          "name": "aten::_unsafe_view",
+          "calls": 292,
+          "cpu_total_ms": 1.2331000000003782,
+          "cpu_self_ms": 1.2331000000003782,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::slice",
+          "calls": 315,
+          "cpu_total_ms": 1.536399999999086,
+          "cpu_self_ms": 1.227299999998068,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::div_",
+          "calls": 61,
+          "cpu_total_ms": 2.4298999999999933,
+          "cpu_self_ms": 1.2130999999997303,
+          "memory_self_bytes": -244
+        },
+        {
+          "name": "aten::to",
+          "calls": 876,
+          "cpu_total_ms": 6.214400000002053,
+          "cpu_self_ms": 1.202100000001959,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::sqrt",
+          "calls": 64,
+          "cpu_total_ms": 1.1680000000009314,
+          "cpu_self_ms": 1.1680000000009314,
+          "memory_self_bytes": 983040
+        },
+        {
+          "name": "aten::_log_softmax_backward_data",
+          "calls": 1,
+          "cpu_total_ms": 1.152600000000093,
+          "cpu_self_ms": 1.152600000000093,
+          "memory_self_bytes": 4128768
+        },
+        {
+          "name": "autograd::engine::evaluate_function: ViewBackward0",
+          "calls": 147,
+          "cpu_total_ms": 6.04740000000014,
+          "cpu_self_ms": 1.0435000000004657,
+          "memory_self_bytes": -54425088
+        },
+        {
+          "name": "module::base_model.model.model.layers.7.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 10.7465,
+          "cpu_self_ms": 0.9861999999997206,
+          "memory_self_bytes": -8999392
+        },
+        {
+          "name": "autograd::engine::evaluate_function: PowBackward0",
+          "calls": 16,
+          "cpu_total_ms": 4.771999999999185,
+          "cpu_self_ms": 0.9517999999993481,
+          "memory_self_bytes": -30855168
+        }
+      ],
+      "modules": [
+        {
+          "name": "module::base_model.model.model.layers.0.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.3310999999999767,
+          "cpu_self_ms": 0.13069999999995344,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.0.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 9.03270000000007,
+          "cpu_self_ms": 0.7980999999999767,
+          "memory_self_bytes": -8999392
+        },
+        {
+          "name": "module::base_model.model.model.layers.0.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.27210000000009316,
+          "cpu_self_ms": 0.09080000000004657,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.0.mlp",
+          "calls": 1,
+          "cpu_total_ms": 11.860300000000047,
+          "cpu_self_ms": 0.2532000000001863,
+          "memory_self_bytes": -1714176
+        },
+        {
+          "name": "module::base_model.model.model.layers.1.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.38579999999993014,
+          "cpu_self_ms": 0.14169999999995345,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.1.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 7.9385,
+          "cpu_self_ms": 0.6123999999993248,
+          "memory_self_bytes": -8999392
+        },
+        {
+          "name": "module::base_model.model.model.layers.1.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.2858000000000466,
+          "cpu_self_ms": 0.08849999999988359,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.1.mlp",
+          "calls": 1,
+          "cpu_total_ms": 18.533300000000047,
+          "cpu_self_ms": 0.23820000000006986,
+          "memory_self_bytes": -1714176
+        },
+        {
+          "name": "module::base_model.model.model.layers.2.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.4868000000000466,
+          "cpu_self_ms": 0.1645,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.2.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 12.786,
+          "cpu_self_ms": 0.8975000000001164,
+          "memory_self_bytes": -8999392
+        },
+        {
+          "name": "module::base_model.model.model.layers.2.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.5280999999999767,
+          "cpu_self_ms": 0.13240000000002328,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.2.mlp",
+          "calls": 1,
+          "cpu_total_ms": 15.927700000000069,
+          "cpu_self_ms": 0.2374000000001397,
+          "memory_self_bytes": -1714176
+        },
+        {
+          "name": "module::base_model.model.model.layers.3.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.3459000000000233,
+          "cpu_self_ms": 0.12579999999993016,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.3.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 8.5095,
+          "cpu_self_ms": 0.9281000000000932,
+          "memory_self_bytes": -8999392
+        },
+        {
+          "name": "module::base_model.model.model.layers.3.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.2535,
+          "cpu_self_ms": 0.0845,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.3.mlp",
+          "calls": 1,
+          "cpu_total_ms": 12.627599999999976,
+          "cpu_self_ms": 0.19880000000016299,
+          "memory_self_bytes": -1714176
+        },
+        {
+          "name": "module::base_model.model.model.layers.4.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.32429999999993014,
+          "cpu_self_ms": 0.11649999999965076,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.4.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 8.217899999999906,
+          "cpu_self_ms": 0.6396999999997206,
+          "memory_self_bytes": -8999392
+        },
+        {
+          "name": "module::base_model.model.model.layers.4.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.4262999999999301,
+          "cpu_self_ms": 0.15220000000006986,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.4.mlp",
+          "calls": 1,
+          "cpu_total_ms": 14.403699999999953,
+          "cpu_self_ms": 0.31380000000004654,
+          "memory_self_bytes": -1714176
+        },
+        {
+          "name": "module::base_model.model.model.layers.5.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.43020000000006986,
+          "cpu_self_ms": 0.15830000000016298,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.5.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 10.190900000000024,
+          "cpu_self_ms": 0.8987000000003027,
+          "memory_self_bytes": -8999392
+        },
+        {
+          "name": "module::base_model.model.model.layers.5.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.3479000000000233,
+          "cpu_self_ms": 0.11630000000016298,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.5.mlp",
+          "calls": 1,
+          "cpu_total_ms": 13.238099999999976,
+          "cpu_self_ms": 0.23750000000011642,
+          "memory_self_bytes": -1714176
+        },
+        {
+          "name": "module::base_model.model.model.layers.6.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.46779999999993016,
+          "cpu_self_ms": 0.1274999999998836,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.6.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 8.462099999999976,
+          "cpu_self_ms": 0.7412000000005355,
+          "memory_self_bytes": -8999392
+        },
+        {
+          "name": "module::base_model.model.model.layers.6.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.4522000000000698,
+          "cpu_self_ms": 0.1635000000001164,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.6.mlp",
+          "calls": 1,
+          "cpu_total_ms": 12.386299999999931,
+          "cpu_self_ms": 0.20289999999990688,
+          "memory_self_bytes": -1714176
+        },
+        {
+          "name": "module::base_model.model.model.layers.7.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.3405,
+          "cpu_self_ms": 0.12180000000004657,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.7.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 10.7465,
+          "cpu_self_ms": 0.9861999999997206,
+          "memory_self_bytes": -8999392
+        },
+        {
+          "name": "module::base_model.model.model.layers.7.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.3703000000000466,
+          "cpu_self_ms": 0.1264999999998836,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.7.mlp",
+          "calls": 1,
+          "cpu_total_ms": 14.431800000000047,
+          "cpu_self_ms": 0.27120000000006983,
+          "memory_self_bytes": -1714176
+        },
+        {
+          "name": "module::base_model.model.model.norm",
+          "calls": 1,
+          "cpu_total_ms": 0.45179999999993015,
+          "cpu_self_ms": 0.16199999999976716,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.lm_head",
+          "calls": 1,
+          "cpu_total_ms": 16.1925,
+          "cpu_self_ms": 0.16880000000004658,
+          "memory_self_bytes": 0
+        }
+      ]
+    },
+    {
+      "mode": "baseline",
+      "epoch": 2,
+      "index": 2,
+      "tokens": 279,
+      "top_operations": [
+        {
+          "name": "aten::mm",
+          "calls": 454,
+          "cpu_total_ms": 792.0333999999982,
+          "cpu_self_ms": 791.8461999999956,
+          "memory_self_bytes": 254486016
+        },
+        {
+          "name": "aten::_scaled_dot_product_flash_attention_for_cpu",
+          "calls": 30,
+          "cpu_total_ms": 81.88559999999997,
+          "cpu_self_ms": 80.71170000000016,
+          "memory_self_bytes": -5299200
+        },
+        {
+          "name": "aten::_scaled_dot_product_flash_attention_for_cpu_backward",
+          "calls": 8,
+          "cpu_total_ms": 57.86540000000002,
+          "cpu_self_ms": 56.75489999999874,
+          "memory_self_bytes": -2287616
+        },
+        {
+          "name": "aten::mul",
+          "calls": 498,
+          "cpu_total_ms": 34.91829999999959,
+          "cpu_self_ms": 33.52029999999875,
+          "memory_self_bytes": 301444600
+        },
+        {
+          "name": "aten::silu",
+          "calls": 30,
+          "cpu_total_ms": 12.381299999999902,
+          "cpu_self_ms": 12.381299999999902,
+          "memory_self_bytes": 51425280
+        },
+        {
+          "name": "aten::add",
+          "calls": 237,
+          "cpu_total_ms": 11.71920000000059,
+          "cpu_self_ms": 11.21390000000086,
+          "memory_self_bytes": 92849840
+        },
+        {
+          "name": "autograd::engine::evaluate_function: ViewBackward0",
+          "calls": 147,
+          "cpu_total_ms": 8.897000000001514,
+          "cpu_self_ms": 4.355199999999371,
+          "memory_self_bytes": -54425088
+        },
+        {
+          "name": "aten::copy_",
+          "calls": 626,
+          "cpu_total_ms": 4.12930000000412,
+          "cpu_self_ms": 4.12930000000412,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::pow",
+          "calls": 93,
+          "cpu_total_ms": 4.741499999999048,
+          "cpu_self_ms": 3.9495999999983824,
+          "memory_self_bytes": 49514688
+        },
+        {
+          "name": "aten::matmul",
+          "calls": 276,
+          "cpu_total_ms": 626.3911000000005,
+          "cpu_self_ms": 3.9392000000009273,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::cat",
+          "calls": 62,
+          "cpu_total_ms": 4.562100000000163,
+          "cpu_self_ms": 3.9329000000003136,
+          "memory_self_bytes": 25786304
+        },
+        {
+          "name": "aten::add_",
+          "calls": 219,
+          "cpu_total_ms": 4.896999999998021,
+          "cpu_self_ms": 3.7888999999955995,
+          "memory_self_bytes": -512
+        },
+        {
+          "name": "aten::silu_backward",
+          "calls": 8,
+          "cpu_total_ms": 3.560300000000163,
+          "cpu_self_ms": 3.560300000000163,
+          "memory_self_bytes": 13713408
+        },
+        {
+          "name": "autograd::engine::evaluate_function: MmBackward0",
+          "calls": 118,
+          "cpu_total_ms": 179.12239999999954,
+          "cpu_self_ms": 3.55439999999851,
+          "memory_self_bytes": -59321856
+        },
+        {
+          "name": "aten::sum",
+          "calls": 77,
+          "cpu_total_ms": 3.8252000000001973,
+          "cpu_self_ms": 3.494900000000446,
+          "memory_self_bytes": 17856
+        },
+        {
+          "name": "aten::t",
+          "calls": 582,
+          "cpu_total_ms": 5.53690000000269,
+          "cpu_self_ms": 3.3566000000025897,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "Optimizer.step#AdamW.step",
+          "calls": 1,
+          "cpu_total_ms": 8.682600000000093,
+          "cpu_self_ms": 3.125500000001397,
+          "memory_self_bytes": -1966080
+        },
+        {
+          "name": "aten::transpose",
+          "calls": 987,
+          "cpu_total_ms": 3.9460000000001814,
+          "cpu_self_ms": 2.712099999999547,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::fill_",
+          "calls": 138,
+          "cpu_total_ms": 2.70100000000017,
+          "cpu_self_ms": 2.70100000000017,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::div",
+          "calls": 80,
+          "cpu_total_ms": 3.189600000000675,
+          "cpu_self_ms": 2.653400000000023,
+          "memory_self_bytes": 11267776
+        },
+        {
+          "name": "aten::_to_copy",
+          "calls": 558,
+          "cpu_total_ms": 4.936699999999962,
+          "cpu_self_ms": 2.6338999999982935,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::neg",
+          "calls": 76,
+          "cpu_total_ms": 2.5492000000001953,
+          "cpu_self_ms": 2.5492000000001953,
+          "memory_self_bytes": 16284672
+        },
+        {
+          "name": "aten::view",
+          "calls": 649,
+          "cpu_total_ms": 2.39200000000151,
+          "cpu_self_ms": 2.39200000000151,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::_log_softmax",
+          "calls": 1,
+          "cpu_total_ms": 1.8460999999999768,
+          "cpu_self_ms": 1.8460999999999768,
+          "memory_self_bytes": 4128768
+        },
+        {
+          "name": "aten::linear",
+          "calls": 275,
+          "cpu_total_ms": 630.9596999999995,
+          "cpu_self_ms": 1.699099999998265,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::as_strided",
+          "calls": 1391,
+          "cpu_total_ms": 1.634000000000618,
+          "cpu_self_ms": 1.634000000000618,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::_log_softmax_backward_data",
+          "calls": 1,
+          "cpu_total_ms": 1.4487999999999301,
+          "cpu_self_ms": 1.4487999999999301,
+          "memory_self_bytes": 4128768
+        },
+        {
+          "name": "aten::reshape",
+          "calls": 573,
+          "cpu_total_ms": 4.184799999999437,
+          "cpu_self_ms": 1.4019999999981094,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::slice",
+          "calls": 315,
+          "cpu_total_ms": 1.6502999999993195,
+          "cpu_self_ms": 1.354899999999638,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::_unsafe_view",
+          "calls": 292,
+          "cpu_total_ms": 1.3004999999997084,
+          "cpu_self_ms": 1.3004999999997084,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "module::base_model.model.model.layers.28.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 13.2085,
+          "cpu_self_ms": 1.2675999999995111,
+          "memory_self_bytes": -8999392
+        },
+        {
+          "name": "MmBackward0",
+          "calls": 118,
+          "cpu_total_ms": 175.56800000000104,
+          "cpu_self_ms": 1.2119000000007218,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::div_",
+          "calls": 61,
+          "cpu_total_ms": 2.6748000000001517,
+          "cpu_self_ms": 1.1904000000003225,
+          "memory_self_bytes": -244
+        },
+        {
+          "name": "autograd::engine::evaluate_function: MulBackward0",
+          "calls": 104,
+          "cpu_total_ms": 13.66340000000049,
+          "cpu_self_ms": 1.1626999999999534,
+          "memory_self_bytes": -96565504
+        },
+        {
+          "name": "aten::to",
+          "calls": 812,
+          "cpu_total_ms": 6.055600000002485,
+          "cpu_self_ms": 1.1189000000025235,
+          "memory_self_bytes": 0
+        },
+        {
+          "name": "aten::empty_strided",
+          "calls": 589,
+          "cpu_total_ms": 1.090399999999119,
+          "cpu_self_ms": 1.090399999999119,
+          "memory_self_bytes": 19290056
+        },
+        {
+          "name": "autograd::engine::evaluate_function: PowBackward0",
+          "calls": 16,
+          "cpu_total_ms": 4.3784000000001395,
+          "cpu_self_ms": 1.0595000000001165,
+          "memory_self_bytes": -30855168
+        },
+        {
+          "name": "module::base_model.model.model.layers.29.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 13.212099999999976,
+          "cpu_self_ms": 0.9087999999999301,
+          "memory_self_bytes": -8999392
+        },
+        {
+          "name": "module::base_model.model.model.layers.26.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 10.295899999999907,
+          "cpu_self_ms": 0.892300000000163,
+          "memory_self_bytes": -8999392
+        },
+        {
+          "name": "module::base_model.model.model.layers.23.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 9.518800000000047,
+          "cpu_self_ms": 0.8502000000000699,
+          "memory_self_bytes": -8999392
+        }
+      ],
+      "modules": [
+        {
+          "name": "module::base_model.model.model.layers.0.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.527,
+          "cpu_self_ms": 0.10000000000000045,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.0.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 7.144,
+          "cpu_self_ms": 0.321199999999998,
+          "memory_self_bytes": -5571072
+        },
+        {
+          "name": "module::base_model.model.model.layers.0.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.26579999999999926,
+          "cpu_self_ms": 0.08900000000000181,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.0.mlp",
+          "calls": 1,
+          "cpu_total_ms": 18.436,
+          "cpu_self_ms": 0.26810000000000583,
+          "memory_self_bytes": -6856704
+        },
+        {
+          "name": "module::base_model.model.model.layers.1.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.5016000000000022,
+          "cpu_self_ms": 0.1679999999999927,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.1.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 7.714199999999997,
+          "cpu_self_ms": 0.41119999999999346,
+          "memory_self_bytes": -5571072
+        },
+        {
+          "name": "module::base_model.model.model.layers.1.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.3622999999999956,
+          "cpu_self_ms": 0.13550000000001455,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.1.mlp",
+          "calls": 1,
+          "cpu_total_ms": 15.396600000000007,
+          "cpu_self_ms": 0.23150000000000728,
+          "memory_self_bytes": -6856704
+        },
+        {
+          "name": "module::base_model.model.model.layers.2.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.5846999999999971,
+          "cpu_self_ms": 0.14470000000000435,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.2.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 10.885,
+          "cpu_self_ms": 0.4159999999999927,
+          "memory_self_bytes": -5571072
+        },
+        {
+          "name": "module::base_model.model.model.layers.2.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.4236999999999971,
+          "cpu_self_ms": 0.12959999999999855,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.2.mlp",
+          "calls": 1,
+          "cpu_total_ms": 19.9293,
+          "cpu_self_ms": 0.21080000000001747,
+          "memory_self_bytes": -6856704
+        },
+        {
+          "name": "module::base_model.model.model.layers.3.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.4133000000000029,
+          "cpu_self_ms": 0.15550000000001454,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.3.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 8.368300000000003,
+          "cpu_self_ms": 0.3939000000000233,
+          "memory_self_bytes": -5571072
+        },
+        {
+          "name": "module::base_model.model.model.layers.3.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.4423999999999942,
+          "cpu_self_ms": 0.1298999999999942,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.3.mlp",
+          "calls": 1,
+          "cpu_total_ms": 17.870599999999992,
+          "cpu_self_ms": 0.2666999999999971,
+          "memory_self_bytes": -6856704
+        },
+        {
+          "name": "module::base_model.model.model.layers.4.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.8257000000000116,
+          "cpu_self_ms": 0.2403000000000029,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.4.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 8.2315,
+          "cpu_self_ms": 0.4913000000000029,
+          "memory_self_bytes": -5571072
+        },
+        {
+          "name": "module::base_model.model.model.layers.4.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.3190999999999913,
+          "cpu_self_ms": 0.11209999999999126,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.4.mlp",
+          "calls": 1,
+          "cpu_total_ms": 19.256899999999995,
+          "cpu_self_ms": 0.234199999999968,
+          "memory_self_bytes": -6856704
+        },
+        {
+          "name": "module::base_model.model.model.layers.5.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.43719999999998255,
+          "cpu_self_ms": 0.14029999999993015,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.5.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 10.897299999999989,
+          "cpu_self_ms": 0.44139999999990687,
+          "memory_self_bytes": -5571072
+        },
+        {
+          "name": "module::base_model.model.model.layers.5.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.4928999999999942,
+          "cpu_self_ms": 0.12,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.5.mlp",
+          "calls": 1,
+          "cpu_total_ms": 12.711199999999982,
+          "cpu_self_ms": 0.231,
+          "memory_self_bytes": -6856704
+        },
+        {
+          "name": "module::base_model.model.model.layers.6.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.5322999999999883,
+          "cpu_self_ms": 0.16309999999994762,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.6.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 8.027599999999977,
+          "cpu_self_ms": 0.4491000000000349,
+          "memory_self_bytes": -5571072
+        },
+        {
+          "name": "module::base_model.model.model.layers.6.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.3378999999999942,
+          "cpu_self_ms": 0.12389999999999418,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.6.mlp",
+          "calls": 1,
+          "cpu_total_ms": 12.969100000000006,
+          "cpu_self_ms": 0.31390000000002327,
+          "memory_self_bytes": -6856704
+        },
+        {
+          "name": "module::base_model.model.model.layers.7.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.40779999999998834,
+          "cpu_self_ms": 0.14929999999998836,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.7.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 7.2448000000000174,
+          "cpu_self_ms": 0.4227999999999302,
+          "memory_self_bytes": -5571072
+        },
+        {
+          "name": "module::base_model.model.model.layers.7.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.2611000000000058,
+          "cpu_self_ms": 0.0934999999999709,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.7.mlp",
+          "calls": 1,
+          "cpu_total_ms": 12.3795,
+          "cpu_self_ms": 0.23719999999995342,
+          "memory_self_bytes": -6856704
+        },
+        {
+          "name": "module::base_model.model.model.layers.8.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.4555,
+          "cpu_self_ms": 0.1640000000000291,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.8.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 8.1075,
+          "cpu_self_ms": 0.45569999999998256,
+          "memory_self_bytes": -5571072
+        },
+        {
+          "name": "module::base_model.model.model.layers.8.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.34939999999999416,
+          "cpu_self_ms": 0.12689999999999418,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.8.mlp",
+          "calls": 1,
+          "cpu_total_ms": 12.790700000000012,
+          "cpu_self_ms": 0.24829999999998836,
+          "memory_self_bytes": -6856704
+        },
+        {
+          "name": "module::base_model.model.model.layers.9.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.3861000000000058,
+          "cpu_self_ms": 0.15089999999999418,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.9.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 6.4475,
+          "cpu_self_ms": 0.3191000000000058,
+          "memory_self_bytes": -5571072
+        },
+        {
+          "name": "module::base_model.model.model.layers.9.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.24760000000000582,
+          "cpu_self_ms": 0.08010000000000582,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.9.mlp",
+          "calls": 1,
+          "cpu_total_ms": 11.17370000000001,
+          "cpu_self_ms": 0.16860000000000583,
+          "memory_self_bytes": -6856704
+        },
+        {
+          "name": "module::base_model.model.model.layers.10.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.316,
+          "cpu_self_ms": 0.10789999999999418,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.10.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 6.344200000000011,
+          "cpu_self_ms": 0.31520000000001164,
+          "memory_self_bytes": -5571072
+        },
+        {
+          "name": "module::base_model.model.model.layers.10.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.2451000000000058,
+          "cpu_self_ms": 0.08770000000004075,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.10.mlp",
+          "calls": 1,
+          "cpu_total_ms": 11.684300000000018,
+          "cpu_self_ms": 0.20090000000008149,
+          "memory_self_bytes": -6856704
+        },
+        {
+          "name": "module::base_model.model.model.layers.11.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.38,
+          "cpu_self_ms": 0.14230000000004656,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.11.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 8.672100000000034,
+          "cpu_self_ms": 0.4575,
+          "memory_self_bytes": -5571072
+        },
+        {
+          "name": "module::base_model.model.model.layers.11.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.4255,
+          "cpu_self_ms": 0.13730000000004658,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.11.mlp",
+          "calls": 1,
+          "cpu_total_ms": 19.749099999999977,
+          "cpu_self_ms": 0.19790000000008148,
+          "memory_self_bytes": -6856704
+        },
+        {
+          "name": "module::base_model.model.model.layers.12.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.5096000000000349,
+          "cpu_self_ms": 0.15560000000009314,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.12.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 10.929200000000012,
+          "cpu_self_ms": 0.40710000000003493,
+          "memory_self_bytes": -5571072
+        },
+        {
+          "name": "module::base_model.model.model.layers.12.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.37659999999997673,
+          "cpu_self_ms": 0.11579999999993015,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.12.mlp",
+          "calls": 1,
+          "cpu_total_ms": 17.376099999999976,
+          "cpu_self_ms": 0.2214999999999418,
+          "memory_self_bytes": -6856704
+        },
+        {
+          "name": "module::base_model.model.model.layers.13.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.3935999999999767,
+          "cpu_self_ms": 0.14629999999993015,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.13.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 8.1255,
+          "cpu_self_ms": 0.45489999999996505,
+          "memory_self_bytes": -5571072
+        },
+        {
+          "name": "module::base_model.model.model.layers.13.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.3480999999999767,
+          "cpu_self_ms": 0.12510000000003493,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.13.mlp",
+          "calls": 1,
+          "cpu_total_ms": 12.9545,
+          "cpu_self_ms": 0.22480000000004657,
+          "memory_self_bytes": -6856704
+        },
+        {
+          "name": "module::base_model.model.model.layers.14.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.4328999999999651,
+          "cpu_self_ms": 0.15389999999984866,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.14.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 7.704400000000024,
+          "cpu_self_ms": 0.4625999999998603,
+          "memory_self_bytes": -5571072
+        },
+        {
+          "name": "module::base_model.model.model.layers.14.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.309,
+          "cpu_self_ms": 0.11130000000010477,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.14.mlp",
+          "calls": 1,
+          "cpu_total_ms": 10.793099999999976,
+          "cpu_self_ms": 0.1640999999999767,
+          "memory_self_bytes": -6856704
+        },
+        {
+          "name": "module::base_model.model.model.layers.15.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.4144000000000233,
+          "cpu_self_ms": 0.1529000000000815,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.15.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 11.080800000000046,
+          "cpu_self_ms": 0.5875999999999767,
+          "memory_self_bytes": -5571072
+        },
+        {
+          "name": "module::base_model.model.model.layers.15.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.4318000000000466,
+          "cpu_self_ms": 0.1274999999999418,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.15.mlp",
+          "calls": 1,
+          "cpu_total_ms": 20.067700000000013,
+          "cpu_self_ms": 0.245,
+          "memory_self_bytes": -6856704
+        },
+        {
+          "name": "module::base_model.model.model.layers.16.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.502,
+          "cpu_self_ms": 0.153,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.16.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 10.767,
+          "cpu_self_ms": 0.4277999999999301,
+          "memory_self_bytes": -5571072
+        },
+        {
+          "name": "module::base_model.model.model.layers.16.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.3237999999999884,
+          "cpu_self_ms": 0.0965,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.16.mlp",
+          "calls": 1,
+          "cpu_total_ms": 20.380099999999977,
+          "cpu_self_ms": 0.2955,
+          "memory_self_bytes": -6856704
+        },
+        {
+          "name": "module::base_model.model.model.layers.17.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.31609999999997673,
+          "cpu_self_ms": 0.11659999999997672,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.17.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 10.012799999999988,
+          "cpu_self_ms": 0.4228000000000466,
+          "memory_self_bytes": -5571072
+        },
+        {
+          "name": "module::base_model.model.model.layers.17.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.3985,
+          "cpu_self_ms": 0.12190000000008148,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.17.mlp",
+          "calls": 1,
+          "cpu_total_ms": 20.297899999999967,
+          "cpu_self_ms": 0.20709999999991852,
+          "memory_self_bytes": -6856704
+        },
+        {
+          "name": "module::base_model.model.model.layers.18.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.48179999999998835,
+          "cpu_self_ms": 0.1455000000000582,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.18.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 10.7865,
+          "cpu_self_ms": 0.3955000000000582,
+          "memory_self_bytes": -5571072
+        },
+        {
+          "name": "module::base_model.model.model.layers.18.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.3705,
+          "cpu_self_ms": 0.11079999999998835,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.18.mlp",
+          "calls": 1,
+          "cpu_total_ms": 19.026,
+          "cpu_self_ms": 0.21820000000001163,
+          "memory_self_bytes": -6856704
+        },
+        {
+          "name": "module::base_model.model.model.layers.19.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.47279999999998834,
+          "cpu_self_ms": 0.1729000000000815,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.19.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 8.313100000000034,
+          "cpu_self_ms": 0.3735000000001164,
+          "memory_self_bytes": -5571072
+        },
+        {
+          "name": "module::base_model.model.model.layers.19.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.27470000000001166,
+          "cpu_self_ms": 0.08660000000003493,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.19.mlp",
+          "calls": 1,
+          "cpu_total_ms": 12.460600000000035,
+          "cpu_self_ms": 0.24010000000009313,
+          "memory_self_bytes": -6856704
+        },
+        {
+          "name": "module::base_model.model.model.layers.20.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.43759999999997673,
+          "cpu_self_ms": 0.15820000000006984,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.20.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 8.317700000000011,
+          "cpu_self_ms": 0.46789999999996507,
+          "memory_self_bytes": -5571072
+        },
+        {
+          "name": "module::base_model.model.model.layers.20.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.3587999999999302,
+          "cpu_self_ms": 0.1310999999999767,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.20.mlp",
+          "calls": 1,
+          "cpu_total_ms": 12.959700000000069,
+          "cpu_self_ms": 0.21980000000004657,
+          "memory_self_bytes": -6856704
+        },
+        {
+          "name": "module::base_model.model.model.layers.21.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.45580000000004656,
+          "cpu_self_ms": 0.17800000000023283,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.21.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 6.897800000000046,
+          "cpu_self_ms": 0.39880000000016297,
+          "memory_self_bytes": -5571072
+        },
+        {
+          "name": "module::base_model.model.model.layers.21.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.25909999999997674,
+          "cpu_self_ms": 0.09109999999997671,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.21.mlp",
+          "calls": 1,
+          "cpu_total_ms": 10.92,
+          "cpu_self_ms": 0.166699999999837,
+          "memory_self_bytes": -6856704
+        },
+        {
+          "name": "module::base_model.model.model.layers.22.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.36219999999995345,
+          "cpu_self_ms": 0.11029999999981374,
+          "memory_self_bytes": -1288980
+        },
+        {
+          "name": "module::base_model.model.model.layers.22.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 10.8065,
+          "cpu_self_ms": 0.7457999999998137,
+          "memory_self_bytes": -8999392
+        },
+        {
+          "name": "module::base_model.model.model.layers.22.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.3625999999999767,
+          "cpu_self_ms": 0.09989999999990687,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.22.mlp",
+          "calls": 1,
+          "cpu_total_ms": 19.86370000000007,
+          "cpu_self_ms": 0.20859999999997672,
+          "memory_self_bytes": -1714176
+        },
+        {
+          "name": "module::base_model.model.model.layers.23.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.3585999999999767,
+          "cpu_self_ms": 0.11570000000006984,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.23.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 9.518800000000047,
+          "cpu_self_ms": 0.8502000000000699,
+          "memory_self_bytes": -8999392
+        },
+        {
+          "name": "module::base_model.model.model.layers.23.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.38339999999990687,
+          "cpu_self_ms": 0.12739999999990687,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.23.mlp",
+          "calls": 1,
+          "cpu_total_ms": 12.337400000000024,
+          "cpu_self_ms": 0.2389000000002561,
+          "memory_self_bytes": -1714176
+        },
+        {
+          "name": "module::base_model.model.model.layers.24.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.33380000000004656,
+          "cpu_self_ms": 0.1155999999998603,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.24.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 7.7015,
+          "cpu_self_ms": 0.5859000000000233,
+          "memory_self_bytes": -8999392
+        },
+        {
+          "name": "module::base_model.model.model.layers.24.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.24989999999990686,
+          "cpu_self_ms": 0.08399999999988358,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.24.mlp",
+          "calls": 1,
+          "cpu_total_ms": 11.135,
+          "cpu_self_ms": 0.17750000000023283,
+          "memory_self_bytes": -1714176
+        },
+        {
+          "name": "module::base_model.model.model.layers.25.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.3235,
+          "cpu_self_ms": 0.11080000000004657,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.25.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 9.396199999999954,
+          "cpu_self_ms": 0.814,
+          "memory_self_bytes": -8999392
+        },
+        {
+          "name": "module::base_model.model.model.layers.25.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.36760000000009313,
+          "cpu_self_ms": 0.12219999999995343,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.25.mlp",
+          "calls": 1,
+          "cpu_total_ms": 14.28970000000007,
+          "cpu_self_ms": 0.2758999999999069,
+          "memory_self_bytes": -1714176
+        },
+        {
+          "name": "module::base_model.model.model.layers.26.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.44859999999997674,
+          "cpu_self_ms": 0.15940000000002327,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.26.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 10.295899999999907,
+          "cpu_self_ms": 0.892300000000163,
+          "memory_self_bytes": -8999392
+        },
+        {
+          "name": "module::base_model.model.model.layers.26.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.4524000000000233,
+          "cpu_self_ms": 0.15229999999981372,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.26.mlp",
+          "calls": 1,
+          "cpu_total_ms": 16.74620000000007,
+          "cpu_self_ms": 0.3011000000000931,
+          "memory_self_bytes": -1714176
+        },
+        {
+          "name": "module::base_model.model.model.layers.27.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.4754000000000233,
+          "cpu_self_ms": 0.15020000000006986,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.27.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 13.17479999999993,
+          "cpu_self_ms": 0.7876999999996042,
+          "memory_self_bytes": -8999392
+        },
+        {
+          "name": "module::base_model.model.model.layers.27.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.4135,
+          "cpu_self_ms": 0.13300000000011641,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.27.mlp",
+          "calls": 1,
+          "cpu_total_ms": 20.321600000000092,
+          "cpu_self_ms": 0.22920000000006985,
+          "memory_self_bytes": -1714176
+        },
+        {
+          "name": "module::base_model.model.model.layers.28.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.5853999999999069,
+          "cpu_self_ms": 0.14779999999993015,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.28.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 13.2085,
+          "cpu_self_ms": 1.2675999999995111,
+          "memory_self_bytes": -8999392
+        },
+        {
+          "name": "module::base_model.model.model.layers.28.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.41369999999995344,
+          "cpu_self_ms": 0.1270999999998603,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.28.mlp",
+          "calls": 1,
+          "cpu_total_ms": 21.063,
+          "cpu_self_ms": 0.20620000000006986,
+          "memory_self_bytes": -1714176
+        },
+        {
+          "name": "module::base_model.model.model.layers.29.input_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.45229999999993015,
+          "cpu_self_ms": 0.14699999999988358,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.29.self_attn",
+          "calls": 1,
+          "cpu_total_ms": 13.212099999999976,
+          "cpu_self_ms": 0.9087999999999301,
+          "memory_self_bytes": -8999392
+        },
+        {
+          "name": "module::base_model.model.model.layers.29.post_attention_layernorm",
+          "calls": 1,
+          "cpu_total_ms": 0.391,
+          "cpu_self_ms": 0.11469999999983702,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.model.layers.29.mlp",
+          "calls": 1,
+          "cpu_total_ms": 21.150900000000025,
+          "cpu_self_ms": 0.22440000000002328,
+          "memory_self_bytes": -1714176
+        },
+        {
+          "name": "module::base_model.model.model.norm",
+          "calls": 1,
+          "cpu_total_ms": 0.5532000000000699,
+          "cpu_self_ms": 0.16230000000004657,
+          "memory_self_bytes": -1287864
+        },
+        {
+          "name": "module::base_model.model.lm_head",
+          "calls": 1,
+          "cpu_total_ms": 22.581400000000023,
+          "cpu_self_ms": 0.11660000000009313,
+          "memory_self_bytes": 0
+        }
+      ]
+    }
+  ],
+  "profiling_note": "Tempos incluem overhead do profiler nos passos marcados. Tempos de modulos sao inclusivos e nao devem ser somados aos tempos das operacoes. Memoria self e variacao de alocacoes, nao pico RSS. Prefixo e validacao nao sao perfilados internamente nesta versao."
+}

@@ -29,6 +29,8 @@ def main():
     p.add_argument("--dropout", type=float, default=0.05)
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--lr", type=float, default=5e-5)
+    p.add_argument("--order", choices=["baseline", "cached"],
+                   default="baseline")
     p.add_argument("--out", default="tr03_resultado.json")
     a = p.parse_args()
     if a.samples < 3 or min(a.epochs, a.threads, a.max_len) < 1:
@@ -117,6 +119,7 @@ def main():
                 # Same RNG stream for the trainable suffix in both variants.
                 torch.manual_seed(a.seed + epoch)
                 losses, times = [], []
+                epoch_start = time.perf_counter()
                 for i in train:
                     t = time.perf_counter()
                     opt.zero_grad(set_to_none=True)
@@ -126,16 +129,30 @@ def main():
                     losses.append(loss.item())
                     times.append(time.perf_counter() - t)
                     rss()
-                history.append({"epoch": epoch + 1, "train_loss": statistics.mean(losses),
-                                "step_s": times, "val_loss": validate(cached)})
+                train_s = time.perf_counter() - epoch_start
+                val_start = time.perf_counter()
+                val_loss = validate(cached)
+                val_s = time.perf_counter() - val_start
+                history.append({
+                    "epoch": epoch + 1,
+                    "train_loss": statistics.mean(losses),
+                    "train_s": train_s,
+                    "step_s": times,
+                    "val_loss": val_loss,
+                    "val_s": val_s
+                })
             elapsed = time.perf_counter() - begin
             return {"elapsed_s": elapsed, "epochs": history}, [v.detach().clone() for v in params]
 
-        baseline, bp = run(False)
-        cached, cp = run(True)
+        if a.order == "cached":
+            cached, cp = run(True)
+            baseline, bp = run(False)
+        else:
+            baseline, bp = run(False)
+            cached, cp = run(True)
         diff = sum((x.double()-y.double()).square().sum().item() for x,y in zip(bp,cp))
         norm2 = sum(x.double().square().sum().item() for x in bp)
-        report = {"experiment": "TR-03", "config": vars(a), "load_s": load_s,
+        report = {"experiment": "TR-03D", "config": vars(a), "load_s": load_s,
                   "train_indices": train, "validation_indices": val, "truncated": truncated,
                   "cache_build_s": build_s, "cache_bytes": cache_bytes,
                   "rss_peak_sampled_mib": peak / 2**20,
