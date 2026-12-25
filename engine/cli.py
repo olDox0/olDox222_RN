@@ -2427,21 +2427,27 @@ def data_gen_diffs(name: str, sources: str, max_per_file: int, out: str) -> None
 @click.option("--by", type=click.Choice(["line", "source"]), default="line",
               show_default=True,
               help="Split por linha ou por arquivo-fonte.")
+@click.option("--sandbox", is_flag=True, default=False,
+              help="Valida código Python no sandbox antes de treinar.")
+@click.option("--max-retries", type=int, default=2, show_default=True,
+              help="Máximo de tentativas de correção no sandbox.")
 def data_build(name: str, sources: str, dedup: str, strict: bool,
-               split: float, by: str) -> None:
+               split: float, by: str, sandbox: bool, max_retries: int) -> None:
     from engine.training.dataset import DatasetBuilder
     src_list = [s.strip() for s in sources.split(",") if s.strip()]
     if not src_list:
         Display.error("--sources vazio")
         raise SystemExit(1)
-
     Display.section("DATA BUILD", name)
     for s in src_list:
         Display.kv("source", s)
-
+    if sandbox:
+        Display.kv("sandbox", "ativo")
+        Display.kv("max_retries", str(max_retries))
     builder = DatasetBuilder(name)
     manifest = builder.build(
         src_list, dedup=dedup, strict=strict, split=split, by=by,
+        enable_sandbox=sandbox, max_retries=max_retries,
     )
 
     Display.separator()

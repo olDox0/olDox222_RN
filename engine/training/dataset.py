@@ -35,6 +35,7 @@ _PROCESSED_DIR = Path("data") / "processed"
 _MIN_SUFFICIENT  = 100   # amostras únicas mínimas para treino útil
 _MAX_SEQ_CHARS   = 4000  # corta amostras gigantes (proteção de memória)
 
+from engine.training.sandbox_validator import refine_with_sandbox_feedback
 
 # ---------------------------------------------------------------------------
 # Sample — amostra normalizada
@@ -344,9 +345,15 @@ class DatasetBuilder:
         strict: bool = False,
         split: float = 0.9,
         by: str = "line",  # "line" | "source"
+        enable_sandbox: bool = False,
+        max_retries: int = 2,
     ) -> DatasetManifest:
         src_list = [Path(s) for s in sources]
         raw_samples = self.load_sources(src_list)
+        
+        # Validação via sandbox (se habilitada)
+        if enable_sandbox:
+            raw_samples = self._validate_with_sandbox(raw_samples, max_retries)
 
         # contagem por fonte antes do dedup
         per_source_before: dict[str, int] = {}
@@ -403,6 +410,143 @@ class DatasetBuilder:
         # escrita
         self._write(manifest, train, val)
         return manifest
+
+    def _validate_with_sandbox(
+        self, samples: list[Sample], max_retries: int
+    ) -> list[Sample]:
+        """
+        Valida código Python no sandbox. Se falhar, tenta corrigir via LLM.
+        Retorna samples validados (com tag) + multi-turno quando houve correção.
+        """
+        validated: list[Sample] = []
+        stats = {"total": 0, "passed": 0, "corrected": 0, "discarded": 0, "skipped": 0}
+        
+        for sample in samples:
+            stats["total"] += 1
+            
+            # Só valida samples com código Python
+            if not self._has_python_code(sample):
+                validated.append(sample)
+                stats["skipped"] += 1
+                continue
+            
+            # Extrai código e instrução
+            instruction = self._extract_instruction(sample)
+            code = self._extract_code_from_sample(sample)
+            
+            if not code:
+                validated.append(sample)
+                stats["skipped"] += 1
+                continue
+            
+            # Executa no sandbox
+            result = refine_with_sandbox_feedback(
+                instruction=instruction,
+                initial_code=code,
+                lang="python",
+                max_retries=max_retries,
+            )
+            
+            if result["success"]:
+                stats["passed"] += 1
+                # Se passou de primeira, mantém sample original + tag
+                if result["attempts"] == 1:
+                    sample.tags.append("sandbox_validated=true")
+                    validated.append(sample)
+                else:
+                    # Se precisou corrigir, cria multi-turno
+                    multi_turn = self._create_multi_turn_sample(
+                        sample, result, code
+                    )
+                    multi_turn.tags.append("sandbox_validated=true")
+                    multi_turn.tags.append("sandbox_corrected=true")
+                    validated.append(multi_turn)
+                    stats["corrected"] += 1
+            else:
+                stats["discarded"] += 1
+                # Descarta samples que não passaram nem corrigiram
+        
+        print(f"[SANDBOX] validação: {stats}")
+        return validated
+
+    def _has_python_code(self, sample: Sample) -> bool:
+        """Verifica se o sample contém código Python."""
+        for msg in sample.messages:
+            content = msg.get("content", "")
+            if "```python" in content or "```py" in content:
+                return True
+            # Detecta código sem fence
+            if any(kw in content for kw in ["def ", "class ", "import ", "from "]):
+                return True
+        return False
+
+    def _extract_instruction(self, sample: Sample) -> str:
+        """Extrai a instrução do último user antes do código."""
+        for i, msg in enumerate(sample.messages):
+            if msg.get("role") == "user":
+                # Verifica se o próximo é assistant com código
+                if i + 1 < len(sample.messages):
+                    next_msg = sample.messages[i + 1]
+                    if next_msg.get("role") == "assistant":
+                        return msg.get("content", "")
+        # Fallback: primeiro user
+        for msg in sample.messages:
+            if msg.get("role") == "user":
+                return msg.get("content", "")
+        return ""
+
+    def _extract_code_from_sample(self, sample: Sample) -> str:
+        """Extrai código Python do último assistant."""
+        # Procura do fim para o início (último assistant com código)
+        for msg in reversed(sample.messages):
+            if msg.get("role") != "assistant":
+                continue
+            content = msg.get("content", "")
+            # Tenta extrair de fence
+            match = re.search(r"```(?:python|py)?\s*\n(.*?)```", content, re.DOTALL)
+            if match:
+                return match.group(1).strip()
+            # Fallback: conteúdo cru se parece código
+            if any(kw in content for kw in ["def ", "class ", "import "]):
+                return content.strip()
+        return ""
+
+    def _create_multi_turn_sample(
+        self, original: Sample, result: dict, original_code: str
+    ) -> Sample:
+        """
+        Cria sample multi-turno com histórico de correção.
+        Formato: user → assistant (código errado) → user (feedback) → assistant (código corrigido)
+        """
+        messages = []
+        
+        # Turno 1: instrução original + código errado
+        instruction = self._extract_instruction(original)
+        messages.append({"role": "user", "content": instruction})
+        messages.append({"role": "assistant", "content": f"```python\n{original_code}\n```"})
+        
+        # Turno 2: feedback do sandbox + código corrigido
+        if result["history"]:
+            last_attempt = result["history"][-1]
+            feedback = last_attempt.get("feedback", "")
+            corrected_code = result["final_code"]
+            
+            messages.append({
+                "role": "user",
+                "content": f"O código falhou na execução:\n{feedback}\n\nCorrija o erro."
+            })
+            messages.append({
+                "role": "assistant",
+                "content": f"```python\n{corrected_code}\n```"
+            })
+        
+        return Sample(
+            messages=messages,
+            source=original.source,
+            lang=original.lang,
+            tags=original.tags.copy(),
+            raw_hash=original.raw_hash,
+        )
 
     def _split(
         self, samples: list[Sample], ratio: float, by: str,
