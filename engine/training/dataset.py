@@ -48,7 +48,7 @@ class Sample:
     def to_chatml_text(self) -> str:
         parts = []
         for m in self.messages:
-            parts.append(f"<|im_start|>m['role']\n{m['content']}<|im_end|>\n")
+            parts.append(f"<|im_start|>{m['role']}\n{m['content']}<|im_end|>\n")
         parts.append("<|im_start|>assistant\n")
         return "".join(parts)
 
