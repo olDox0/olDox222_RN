@@ -321,7 +321,7 @@ def train_lora(cfg: TrainConfig) -> TrainResult:
     import threading
     _abort = threading.Event()
     def _watchdog():
-        if not _abort.wait(timeout=1800):
+        if not _abort.wait(timeout=900):  # 15 min
             print("[WATCHDOG] Treino excedeu 30min — abortando", flush=True)
             import os, signal
             os.kill(os.getpid(), signal.SIGINT)  # força parada do Trainer
