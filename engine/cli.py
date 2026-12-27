@@ -38,11 +38,8 @@ import re
 import subprocess
 from pathlib import Path
 import click
-
-from pathlib import Path
-
 from engine.ui.display import Display
-
+from engine.ui.colors import c
 from engine.tools.server_client import query as server_query  # noqa: PLC0415
 from engine.core.executive import SiCDoxExecutive  # noqa: PLC0415
 
@@ -1809,73 +1806,100 @@ def bench(prompt: str, runs: int, tokens: int) -> None:
 # ---------------------------------------------------------------------------
 
 @cli.command("diff")
-@click.argument("target", type=click.Path(exists=True, dir_okay=False))
-@click.option("--instruction", "-i", required=True,
-              help="Tarefa em linguagem natural. Ex: 'Troque + por - na linha 5'")
-@click.option("--apply", is_flag=True, default=False,
-              help="Aplicar o patch no arquivo (default: dry-run).")
-@click.option("--verify", is_flag=True, default=False,
-              help="Após aplicar, executa o código no Sandbox isolado.")
-@click.option("--model", "-m", default=None,
-              help="Alias do modelo (default: active_alias do catálogo).")
-@click.option("--max-tokens", type=int, default=256, show_default=True)
-@click.option("--temperature", type=float, default=0.2, show_default=True)
-@click.option("--raw", is_flag=True, default=False,
-              help="Mostrar output cru do modelo.")
+@click.argument("target", type=click.Path(exists=True))
+@click.option("-i", "--instruction", required=True, help="Instrução de modificação")
+@click.option("--apply", is_flag=True, default=False, help="Aplica o patch no arquivo")
+@click.option("--verify", is_flag=True, default=False, help="Verifica sintaxe no sandbox")
+@click.option("--verify-ast", is_flag=True, default=False,
+              help="Verifica nomes indefinidos via AST (detecta NameError sem executar)")
 @click.option("--consult", is_flag=True, default=False,
-              help="Enriquece prompt do diff com contexto do acervo.")
+              help="Enriquece prompt com contexto do acervo Consult (FTS5)")
+@click.option("--symbol", "symbol_mode", flag_value="on",
+              help="Modo cirúrgico: exige símbolo-alvo na instrução")
+@click.option("--symbol-auto", "symbol_mode", flag_value="auto",
+              help="Modo cirúrgico automático: fallback se não achar símbolo")
+@click.option("--max-retries", type=int, default=2,
+              help="Máximo de tentativas de correção (default: 2)")
+@click.option("-v", "--verbose", is_flag=True, default=False,
+              help="Mostra raw_output do modelo em caso de falha")
 def diff_cmd(target: str, instruction: str, apply: bool, verify: bool,
-             consult: bool, model: str | None,
-             max_tokens: int, temperature: float, raw: bool) -> None:
-    """Gera e (opcionalmente) aplica edições cirúrgicas no formato @N - old + new."""
-    from engine.tools.diff_engine import generate_and_apply
+             verify_ast: bool, consult: bool, symbol_mode: str | None,
+             max_retries: int, verbose: bool) -> None:
+    """Gera e aplica patches cirúrgicos em arquivos Python.
 
-    Display.section("DIFF", target)
-    Display.kv("instruction", instruction[:80])
-    Display.kv("apply",       "sim" if apply else "não (dry-run)")
-    Display.kv("verify",      "sim" if verify else "não")
-    Display.kv("model",       model or "(active)")
+    Formato do patch:
+      @N
+      - linha_antiga
+      + linha_nova
 
-    result = generate_and_apply(
-        target, instruction,
+    Exemplos:
+      orn diff arquivo.py -i "adicione type hints"
+      orn diff arquivo.py -i "corrija divisão por zero" --apply --verify
+      orn diff arquivo.py -i "melhore session_cmd" --symbol-auto -v
+    """
+    Display.section("[DIFF]", f"→ {target}")
+    Display.kv("instruction", instruction)
+    Display.kv("apply", "sim" if apply else "não")
+    Display.kv("verify", "sim" if (verify or verify_ast) else "não")
+    if symbol_mode:
+        Display.kv("symbol_mode", symbol_mode)
+    Display.kv("max_retries", str(max_retries))
+    Display.kv("model", "(active)")
+
+    from engine.tools.diff_engine import generate_and_apply, DiffResult
+    import time
+
+    t0 = time.perf_counter()
+    result: DiffResult = generate_and_apply(
+        file_path=Path(target),
+        instruction=instruction,
         apply=apply,
-        verify=verify,
+        verify=verify or verify_ast,
+        verify_ast=verify_ast,
         consult=consult,
-        max_tokens=max_tokens,
-        temperature=temperature,
-        model_alias=model,
+        max_retries=max_retries,
+        symbol_mode=symbol_mode or "off",
     )
-
-    if raw:
-        Display.separator()
-        print(result.raw_output)
-
-    if result.hunks:
-        Display.separator()
-        print(f"  {len(result.hunks)} hunk(s):")
-        for h in result.hunks:
-            print(f"    @{h.line}")
-            for r in h.removed:
-                print(f"      - {r}")
-            for a in h.added:
-                print(f"      + {a}")
-
-    if result.errors:
-        Display.separator()
-        for e in result.errors:
-            Display.error(e)
-
-    Display.separator()
-    if result.applied:
-        Display.success(f"patch aplicado em {target} ({result.elapsed_s}s)")
-    elif apply:
-        Display.warn(f"patch NÃO aplicado ({result.elapsed_s}s)")
-        raise SystemExit(1)
-    else:
-        Display.info(f"dry-run — use --apply para escrever ({result.elapsed_s}s)")
+    elapsed = time.perf_counter() - t0
 
     if not result.success:
+        if result.raw_output and verbose:
+            Display.warn("raw_output do modelo:")
+            preview = result.raw_output[:2000]
+            if len(result.raw_output) > 2000:
+                preview += "\n[...truncado]"
+            print(preview)
+        for err in result.errors:
+            Display.error(err)
+        if result.surgical_trace and verbose:
+            Display.info("surgical_trace:")
+            import json
+            print(json.dumps(result.surgical_trace, indent=2, ensure_ascii=False, default=str))
         raise SystemExit(1)
+
+    if result.no_op:
+        Display.warn("Patch não altera nada (removed == added).")
+        raise SystemExit(0)
+
+    # Exibir hunks
+    total_hunks = len(result.hunks)
+    Display.separator()
+    Display.info(f"  {total_hunks} hunk(s):")
+    for hunk in result.hunks:
+        print(f"    @{hunk.line}")
+        for r in hunk.removed:
+            print(f"      {c.get('BRIGHT_RED')}- {r}{c.get('RESET')}")
+        for a in hunk.added:
+            print(f"      {c.get('BRIGHT_GREEN')}+ {a}{c.get('RESET')}")
+    Display.separator()
+
+    if apply:
+        Display.success(f"patch aplicado em {target} ({elapsed:.2f}s, {result.attempts} tentativa(s))")
+    else:
+        Display.info(f"patch simulado (dry-run) em {elapsed:.2f}s")
+
+    if result.attempts > 1:
+        Display.info(f"  (necessitou {result.attempts} tentativas até validar)")
 
 # ---------------------------------------------------------------------------
 # server — grupo de subcomandos para orn-server

@@ -1,0 +1,16 @@
+{
+  "base_model": "HuggingFaceTB/SmolLM2-135M-Instruct",
+  "dataset": "data/processed/dataset_foco_correcao",
+  "subset_size": 50,
+  "max_length": 384,
+  "batch_size": 4,
+  "epochs": 1,
+  "seed": 42,
+  "combinations": [
+    {"name": "run_A", "lr": 1e-5, "rank": 4,  "alpha": 8},
+    {"name": "run_B", "lr": 2e-5, "rank": 4,  "alpha": 8},
+    {"name": "run_C", "lr": 5e-5, "rank": 4,  "alpha": 8},
+    {"name": "run_D", "lr": 2e-5, "rank": 8,  "alpha": 16},
+    {"name": "run_E", "lr": 1e-5, "rank": 8,  "alpha": 16}
+  ]
+}
