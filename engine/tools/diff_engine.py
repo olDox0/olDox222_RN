@@ -42,9 +42,7 @@ def build_prompt(file_content: str, instruction: str, context: str = "") -> str:
         "- Mantenha a estrutura original (imports, classes, funções)\n"
         "- Preserve type hints e docstrings existentes\n"
         "- Sem explicações antes ou depois do código\n"
-        "- O código deve ser sintaticamente válido\n"
-        "- NUNCA invente funções auxiliares que não existem\n"
-        "- Para recursão, use a própria função com argumentos decrementados\n\n"
+        "- O código deve ser sintaticamente válido\n\n"
         "EXEMPLO 1:\n"
         "Instrução: 'adicione type hints para int'\n"
         "Código original:\n```python\ndef soma(a, b):\n    return a + b\n```\n"
@@ -89,8 +87,7 @@ def build_prompt_surgical(
         "- Sem `print(...)` fora da função\n"
         "- Sem `if __name__` ou `# Example usage:`\n"
         "- NUNCA duplique a definição\n"
-        "- O bloco deve ser sintaticamente válido\n"
-        "- NUNCA invente funções auxiliares\n\n"
+        "- O bloco deve ser sintaticamente válido\n\n"
         "EXEMPLO:\n"
         "Símbolo: `fatorial`\n"
         "Instrução: 'adicione condição de parada'\n"
@@ -132,24 +129,27 @@ def build_correction_prompt(
     """
     system = (
         "Você é um assistente de correção de código Python. "
-        "O código anterior falhou na verificação. Corrija-o usando o erro como guia.\n\n"
+        "O código anterior falhou na execução. Corrija-o usando o erro como guia.\n\n"
         "REGRAS:\n"
         "- Devolva APENAS o código corrigido dentro de ```python ... ```\n"
         "- Corrija APENAS o erro reportado, mantendo o resto do código\n"
-        "- Se o erro for 'nome indefinido', NÃO invente funções — use apenas o que já existe\n"
-        "- Para recursão, use a própria função com argumentos modificados\n"
+        "- Se o erro for de sintaxe, corrija a sintaxe\n"
+        "- Se o erro for de runtime (NameError, TypeError, etc), corrija a lógica\n"
+        "- Se o erro for de lógica (resultado errado), ajuste o algoritmo\n"
         "- Sem explicações antes ou depois do código\n"
         "- O código deve ser sintaticamente válido\n\n"
         "EXEMPLO:\n"
-        "Erro: 'L4: nome possivelmente indefinido: fator_parada'\n"
-        "Código com erro:\n```python\ndef fatorial(n):\n    if n <= 1:\n        return 1\n    return n * fator_parada()\n```\n"
-        "Código corrigido:\n```python\ndef fatorial(n: int) -> int:\n    if n <= 1:\n        return 1\n    return n * fatorial(n - 1)\n```\n"
+        "Erro: `TypeError: isinstance expected 2 arguments, got 1`\n"
+        "Código com erro:\n```python\ndef fatorial(n):\n    if not isinstance(n):\n        return 0\n    return n * fatorial(n - 1)\n```\n"
+        "Código corrigido:\n```python\ndef fatorial(n: int) -> int:\n    if not isinstance(n, int):\n        return 0\n    if n <= 1:\n        return 1\n    return n * fatorial(n - 1)\n```\n"
     )
     user = (
         f"Instrução original: {instruction}\n\n"
-        f"Código original (antes da modificação):\n```python\n{original_code.strip()}\n```\n\n"
-        f"Código gerado (com erro):\n```python\n{failed_code.strip()}\n```\n\n"
-        f"Erro da verificação:\n```\n{stderr.strip()}\n```\n\n"
+        f"Código original (antes da modificação):\n"
+        f"```python\n{original_code.strip()}\n```\n\n"
+        f"Código gerado (com erro):\n"
+        f"```python\n{failed_code.strip()}\n```\n\n"
+        f"Erro do sandbox:\n```\n{stderr.strip()}\n```\n\n"
         f"Corrija o código para resolver o erro acima."
     )
     return (
@@ -473,6 +473,25 @@ def _apply_and_finalize(
         preview = (raw or "").strip()
         if len(preview) > 400:
             preview = preview[:400] + "\n[...truncado]"
+        
+        # NOVO: Tenta verificar se o código gerado tem erro de sintaxe
+        clean_code = _clean_model_output(raw)
+        syntax_err = None
+        if clean_code:
+            try:
+                ast.parse(clean_code)
+            except SyntaxError as e:
+                syntax_err = f"SyntaxError na linha {e.lineno}: {e.msg}"
+        
+        if syntax_err:
+            # Retorna o erro de sintaxe como sandbox_stderr para alimentar o feedback loop
+            return DiffResult(
+                success=False,
+                raw_output=raw,
+                errors=[syntax_err],
+                elapsed_s=round(time.monotonic() - t0, 2),
+            ), syntax_err
+
         return DiffResult(
             success=False,
             raw_output=raw,
@@ -482,7 +501,7 @@ def _apply_and_finalize(
                 f"--- raw_output do modelo ({len(raw)} chars) ---\n{preview}",
             ],
             elapsed_s=round(time.monotonic() - t0, 2),
-        ), None
+        ), f"Não foi possível extrair patch. Raw: {preview}"
 
     def _norm(lines: list[str]) -> list[str]:
         return [re.sub(r"\s+", " ", l.strip()) for l in lines]
@@ -693,6 +712,10 @@ def generate_and_apply(
             # Feedback loop: se verify ou verify_ast falharam, usar stderr como feedback
             if (verify or verify_ast) and sandbox_stderr:
                 print(f"[DEBUG] Continuando loop com feedback", flush=True)
+                last_stderr = sandbox_stderr
+            elif sandbox_stderr:
+                # NOVO: Se há sandbox_stderr (mesmo sem verify), continua o loop
+                print(f"[DEBUG] Continuando loop com feedback (parser falhou)", flush=True)
                 last_stderr = sandbox_stderr
             else:
                 print(f"[DEBUG] Retornando sem retry", flush=True)
