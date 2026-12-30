@@ -899,7 +899,8 @@ class SiCDoxBridge:
             return
 
         if not self._cfg.model_path.exists():
-            raise FileNotFoundError(
+            model_path = "models\sicdox\brunnr-135m-q4_k_m.gguf"
+            print(
                 f"Modelo não encontrado: {self._cfg.model_path}\n"
                 "Configure via `orn config --model <path>`."
             )

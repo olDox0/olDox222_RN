@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import re, time, functools, sys, os
 
+from pathlib import Path
 from concurrent.futures import Future
 from dataclasses import dataclass, field
 from typing import Any
@@ -90,6 +91,7 @@ class SiCDoxExecutive:
         context: dict[str, Any] | None = None,
     ) -> GoalResult:
         """Processa um goal recebido da CLI."""
+        from pathlib import Path
         if not intent:
             raise ValueError("intent não pode ser vazio.")
         if not payload:

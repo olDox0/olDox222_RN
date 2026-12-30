@@ -112,7 +112,7 @@ int orn_init(const char* model_path, int n_ctx, int n_threads)
     g_batch_ready = 1;
 
     int32_t n_vocab = llama_vocab_n_tokens(g_vocab);
-    llama_sampler_chain_add(g_smpl, llama_sampler_init_penalties(n_vocab, 64, 1.30f, 0.0f, 0.0f)); // 1.15f repeat_penalty
+    llama_sampler_chain_add(g_smpl, llama_sampler_init_penalties(64, 1.30f, 0.0f, 0.0f));
     llama_sampler_chain_add(g_smpl, llama_sampler_init_min_p(0.05f, 1));
     llama_sampler_chain_add(g_smpl, llama_sampler_init_temp(0.40f));
     llama_sampler_chain_add(g_smpl, llama_sampler_init_dist((uint32_t)time(NULL)));

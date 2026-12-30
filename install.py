@@ -29,11 +29,162 @@ if os.path.exists(_b):
 
 import os
 import sys
+import re
+import json
+import platform
+import urllib.request
 import subprocess
 import importlib.util
 from pathlib import Path
 from dataclasses import dataclass
 
+HF_REPO = "AIencoder/llama-cpp-wheels"
+HF_API  = f"https://huggingface.co/api/datasets/{HF_REPO}/tree/main?recursive=true"
+HF_BASE = f"https://huggingface.co/datasets/{HF_REPO}/resolve/main/"
+
+WHEEL_PRIORITY = [
+    "+basic_basic",   # SSE only  ← ideal para N2808
+    "+basic",         # sem AVX (mas pode ter outras otimizações)
+    "+avx2",          # ← NÃO usar em N2808 (só fallback extremo)
+    "+avx",
+]
+
+W64_BIN = os.environ.get("W64_BIN") or (
+    r"C:\Users\olDox222\Documents\A20251122\DOSSIER\Altonomo"
+    r"\Projetos_E_Programas\Projeto OADE\doxoade\thirdparty\w64devkit\bin"
+)
+
+LLAMA_CMAKE_ARGS = " ".join([
+    "-DGGML_BLAS=OFF",
+    "-DGGML_OPENMP=OFF",
+    "-DGGML_LTO=OFF",
+    "-DGGML_NATIVE=OFF",
+    "-DGGML_AVX=OFF",
+    "-DGGML_AVX2=OFF",
+    "-DGGML_FMA=OFF",
+    "-DGGML_F16C=OFF",
+    "-DGGML_BMI2=OFF",
+    "-DLLAVA_BUILD=OFF",   # corta o build do llava; se a opção não existir, o CMake só avisa
+    "-DCMAKE_C_COMPILER=gcc",
+    "-DCMAKE_CXX_COMPILER=g++",
+])
+
+def _detect_wheel_tags():
+    """Retorna (py_tag, plat_tag) ex: ('cp312', 'win_amd64')."""
+    py_tag = f"cp{sys.version_info.major}{sys.version_info.minor}"
+    if sys.platform == "win32":
+        arch = platform.machine().lower()
+        plat_tag = {"amd64": "win_amd64", "x86_64": "win_amd64",
+                    "arm64": "win_arm64", "aarch64": "win_arm64"}.get(arch, "win32")
+    elif sys.platform.startswith("linux"):
+        plat_tag = "manylinux2014_x86_64"
+    elif sys.platform == "darwin":
+        plat_tag = "macosx_11_0_arm64" if platform.machine() == "arm64" else "macosx_10_9_x86_64"
+    else:
+        plat_tag = None
+    return py_tag, plat_tag
+
+
+def _list_hf_wheels():
+    """Lista todos os .whl do repo do HF (recursivo)."""
+    try:
+        req = urllib.request.Request(HF_API, headers={"User-Agent": "orn-installer/1.0"})
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        return [item["path"] for item in data
+                if item.get("type") == "file" and item["path"].endswith(".whl")]
+    except Exception as e:
+        print(f"  [!!] Falha ao consultar HF: {e}")
+        return []
+
+
+def _pick_best_wheel(files, py_tag, plat_tag):
+    """Escolhe o wheel compatível por prioridade e versão mais recente."""
+    suffix = f"{py_tag}-{py_tag}-{plat_tag}.whl"
+    candidates = [f for f in files if f.endswith(suffix)]
+    if not candidates:
+        return None
+
+    def _score(fname):
+        m = re.search(r"llama_cpp_python-([\d.]+)", fname)
+        ver = tuple(int(x) for x in (m.group(1) if m else "0").split(".") if x.isdigit())
+        prio = next((i for i, tag in enumerate(WHEEL_PRIORITY) if tag in fname), 99)
+        # prio menor = melhor; versão maior = melhor (invertemos sinal)
+        return (prio, tuple(-v for v in ver))
+
+    candidates.sort(key=_score)
+    return candidates[0]
+
+
+def _validate_llama_import():
+    """Confirma que `from llama_cpp import Llama` funciona de verdade."""
+    try:
+        r = subprocess.run(
+            [sys.executable, "-c", "from llama_cpp import Llama; print('VALID_OK')"],
+            capture_output=True, text=True, timeout=60,
+        )
+        return (r.returncode == 0 and "VALID_OK" in r.stdout), (r.stderr or "")[:400]
+    except Exception as e:
+        return False, str(e)
+
+
+def install_llama_wheel(force=True):
+    """Fluxo completo: detecta → lista → escolhe → instala → valida."""
+    py_tag, plat_tag = _detect_wheel_tags()
+    if not plat_tag:
+        print(f"  [!!] Plataforma não suportada: {sys.platform}")
+        return False
+
+    print(f"  [i] Detectado: {py_tag}-{py_tag}-{plat_tag}")
+    print(f"  [i] Consultando {HF_REPO} ...")
+
+    files = _list_hf_wheels()
+    if not files:
+        print("  [!!] Nenhum wheel listado. Verifique conexão.")
+        return False
+    print(f"  [i] {len(files)} wheel(s) no repositório")
+
+    best = _pick_best_wheel(files, py_tag, plat_tag)
+    if not best:
+        print(f"  [!!] Nenhum wheel compatível com {py_tag}/{plat_tag}.")
+        print("       Wheels compatíveis parciais:")
+        for f in files:
+            if py_tag in f and plat_tag in f:
+                print(f"         - {f}")
+        return False
+
+    url = HF_BASE + best
+    print(f"  [OK] Selecionado: {best}")
+    print(f"  [i] URL: {url}")
+
+    cmd = [sys.executable, "-m", "pip", "install", url,
+           "--no-deps", "--no-cache-dir"]
+    if force:
+        cmd.append("--force-reinstall")
+
+    print(f"  [i] pip {' '.join(cmd[-3:])}")
+    try:
+        r = subprocess.run(cmd, check=False)
+        if r.returncode != 0:
+            print(f"  [!!] pip retornou {r.returncode}")
+            return False
+    except Exception as e:
+        print(f"  [!!] Erro executando pip: {e}")
+        return False
+
+    print("  [i] Validando importação ...")
+    ok, err = _validate_llama_import()
+    if ok:
+        print("  [OK] llama-cpp-python funcional")
+        return True
+
+    print(f"  [!!] Import falhou após instalar o wheel:")
+    print(f"       {err}")
+    if "WinError -1073741795" in err or "0xc000001d" in err:
+        print("       → CPU executou instrução não suportada. Tente outro wheel (basic).")
+    elif "undefined symbol" in err or "DLL load failed" in err:
+        print("       → ABI incompatível (numpy?). Tentar: pip install 'numpy<2'")
+    return False
 
 # ---------------------------------------------------------------------------
 # Paleta minima (sem doxcolors aqui -- pode nao estar instalado ainda)
@@ -67,27 +218,6 @@ HEAD  = lambda t: _c("1;36", t)
 # Centralizado aqui para ficar facil de ajustar futuramente.
 # ---------------------------------------------------------------------------
 
-LLAMA_CMAKE_ARGS = " ".join([
-    "-DGGML_BLAS=OFF",
-    "-DGGML_OPENMP=OFF",
-    "-DGGML_LTO=OFF",
-    "-DGGML_NATIVE=OFF",
-
-    # 🔥 CRÍTICO (adicione isso)
-    "-DGGML_AVX=OFF",
-    "-DGGML_AVX2=OFF",
-    "-DGGML_FMA=OFF",
-    "-DGGML_F16C=OFF",
-
-    "-DGGML_SSE42=OFF",
-    "-DGGML_BMI2=OFF",
-
-    "-DBUILD_SHARED_LIBS=OFF",
-    '-G "MinGW Makefiles"',
-    "-DCMAKE_C_COMPILER=gcc",
-    "-DCMAKE_CXX_COMPILER=g++",
-    "-DCMAKE_SHARED_LINKER_FLAGS=-fopenmp",
-])
 
 CFLAGS_OPT = "-O2 -msse4.1 -mfpmath=sse -fno-finite-math-only"
 #CFLAGS_OPT = "-O2 -msse4.1 -mfpmath=sse -ffast-math"
@@ -276,63 +406,58 @@ def check_llama_load() -> CheckResult:
 # ---------------------------------------------------------------------------
 
 def install_llama_cpp() -> bool:
-    """
-    Instala llama-cpp-python.
+    """Compila llama-cpp-python 0.3.16 com w64devkit, sem AVX (N2808)."""
+    gcc = Path(W64_BIN) / "gcc.exe"
+    if not gcc.exists():
+        print(ERRO(f"  gcc nao encontrado em: {W64_BIN}"))
+        print(WARN("  Ajuste W64_BIN (ou a variavel de ambiente W64_BIN)."))
+        return False
 
-    Estrategia:
-      1) tenta wheel binaria (rapido)
-      2) se falhar, compila otimizado para Silvermont
-    """
-
-    print(INFO("  Tentando instalar wheel binaria..."))
-
-    ret = subprocess.run([
-        sys.executable,
-        "-m",
-        "pip",
-        "install",
-        "llama-cpp-python",
-        "--prefer-binary",
-    ])
-
-    if ret.returncode == 0:
-        print(OK("  Wheel instalada com sucesso."))
-        return True
-
-    print(WARN("  Wheel nao disponivel. Compilando localmente..."))
-
-    W64_BIN = (
-        r"C:\Users\olDox222\Documents\A20251122\DOSSIER\Altonomo\Projetos_E_Programas\Projeto OADE\doxoade\thirdparty\w64devkit\bin"
-    )
+    subprocess.run([sys.executable, "-m", "pip", "uninstall", "-y", "llama-cpp-python"])
 
     env = os.environ.copy()
     env["PATH"] = W64_BIN + os.pathsep + env.get("PATH", "")
+    env["CMAKE_GENERATOR"] = "MinGW Makefiles"
+    env["CC"], env["CXX"] = "gcc", "g++"
     env["CMAKE_ARGS"] = LLAMA_CMAKE_ARGS
     env["FORCE_CMAKE"] = "1"
-    env["CFLAGS"] = "-O2 -msse4.1 -mfpmath=sse -fno-finite-math-only -fopenmp" 
-    env["CXXFLAGS"] = env["CFLAGS"]
-    env["LDFLAGS"] = "-fopenmp"
+#    env["CFLAGS"] = env["CXXFLAGS"] = CFLAGS_OPT        # sem -fopenmp
+    compat = (Path(__file__).parent / "native" / "mingw_compat.h").as_posix()  # barras normais
+    env["CFLAGS"] = env["CXXFLAGS"] = f"{CFLAGS_OPT} -include {compat}"
+    env["CMAKE_BUILD_PARALLEL_LEVEL"] = "2"
 
-    print(DIM(f"  CFLAGS: {CFLAGS_OPT}"))
+    import shutil, tempfile
+
+    # 1) TEMP inválido (ex.: D: sem mídia) quebra o gcc: cai para o padrão do Windows
+    default_tmp = str(Path(os.environ.get("LOCALAPPDATA", tempfile.gettempdir())) / "Temp")
+    for k in ("TEMP", "TMP"):
+        p = env.get(k)
+        if p and not Path(p).is_dir():
+            print(WARN(f"  {k}={p} nao existe; usando {default_tmp}"))
+            env[k] = default_tmp
+
+    # 2) espaço mínimo antes de gastar ~1h compilando (1500 MB é estimativa minha)
+    tmp_dir = Path(env.get("TEMP", default_tmp))
+    free_mb = shutil.disk_usage(tmp_dir).free // (1024 * 1024)
+    print(DIM(f"  TEMP: {tmp_dir}  ({free_mb} MB livres)"))
+    min_free = int(os.environ.get("ORN_MIN_FREE_MB", "1000"))
+    if free_mb < min_free:
+        print(ERRO(f"  Pouco espaco livre ({free_mb} MB < {min_free} MB)."))
+        return False
+
+    print(DIM(f"  TEMP: {env.get('TEMP')}"))
     print(DIM(f"  CMAKE_ARGS: {LLAMA_CMAKE_ARGS}"))
-    print(WARN("  Compilando llama.cpp otimizado..."))
-    print()
+    print(WARN("  Compilando llama.cpp (pode demorar bastante)...\n"))
 
-    ret = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "pip",
-            "install",
-            "llama-cpp-python",
-            "--force-reinstall",
-            "--no-cache-dir",
-        ],
+    subprocess.run(
+        [sys.executable, "-m", "pip", "install",
+         "llama-cpp-python==0.3.16", "--force-reinstall", "--no-cache-dir"],
         env=env,
     )
-
-    return ret.returncode == 0
-
+    ok, err = _validate_llama_import()   # valida o import, não o returncode do pip
+    if not ok:
+        print(ERRO(f"  Import falhou: {err}"))
+    return ok
 
 # ---------------------------------------------------------------------------
 # Runner principal
@@ -426,12 +551,15 @@ def try_fix(results: list[CheckResult]) -> None:
         print(INFO("  Nada a corrigir automaticamente."))
         return
 
+    seen = set()
     for r in fixable:
         print()
         print(HEAD(f"  [{r.nome}]"))
-
-        # Caso especial: fix_fn definido (ex: llama-cpp-python com CMAKE_ARGS)
         if r.fix_fn is not None:
+            if r.fix_fn in seen:
+                print(DIM("  (ja corrigido acima)"))
+                continue
+            seen.add(r.fix_fn)
             ok = r.fix_fn()
             if ok:
                 print(OK(f"  [{r.nome}] instalado com sucesso."))

@@ -144,3 +144,13 @@ native/*.exe
 !PipelineHelp.txt
 !tests/
 !tests/**
+# --- doxoade git heavy ---
+/engine/training/brunnr_lora_200/checkpoint-25/
+/engine/training/brunnr_lora_200/checkpoint-50/
+/engine/training/brunnr_lora_turbo/checkpoint-13/
+/engine/training/brunnr_lora_turbo/checkpoint-26/
+/engine/training/brunnr_lora_turbo/checkpoint-39/
+/engine/training/lora_adapter_peft_v2/checkpoint-64/
+/native/llama-finetune.exe.old
+/native/llama-finetune.exe
+*.jinja 
