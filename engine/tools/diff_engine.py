@@ -657,8 +657,8 @@ def generate_and_apply(
         context = ""
         if consult:
             try:
-                from engine.tools.consult_bridge import ConsultBridge
-                cb = ConsultBridge()
+                from engine.tools.thoth_bridge import get_bridge
+                cb = get_bridge()
                 if cb.is_available():
                     results = cb.search(instruction, limit=2)
                     if results:

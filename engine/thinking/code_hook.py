@@ -9,6 +9,7 @@ Fluxo:
 """
 from __future__ import annotations
 
+import os
 import re
 import sys
 from typing import TYPE_CHECKING, Any
@@ -321,6 +322,13 @@ def _run_assembler_fix(
     run_isolated: bool,
     original_output: str,
 ) -> str:
+    # ORN_FIX_PASS=0: só avisa. A correção gera de novo com o orçamento do
+    # assembler (640 tokens por tentativa), ignorando o -t do usuário.
+    if os.environ.get("ORN_FIX_PASS", "1").strip() == "0":
+        return original_output + (
+            f"\n\n[!] [DIAG] {len(issues)} issue(s) no código Python gerado:\n"
+            + "\n".join(f"  • {i}" for i in issues[:5])
+        )
     try:
         from engine.thinking.assembler import CodeAssembler
         asm = CodeAssembler(bridge, validator,

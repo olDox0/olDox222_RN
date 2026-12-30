@@ -396,6 +396,21 @@ class DatasetBuilder:
             all_samples.extend(loaded)
         return all_samples
 
+    def pre_tokenize(dataset_path: Path, tokenizer_name: str, max_length: int) -> Path:
+        from datasets import load_dataset, Dataset
+        from transformers import AutoTokenizer
+        
+        tokenizer = AutoTokenizer.from_pretrained(tokenizer_name)
+        ds = load_dataset("json", data_files=str(dataset_path / "train.jsonl"), split="train")
+        
+        def tokenize_fn(examples):
+            return tokenizer(examples["text"], truncation=True, max_length=max_length, padding=False)
+        
+        tokenized = ds.map(tokenize_fn, batched=True, remove_columns=["text"])
+        out_path = dataset_path / "train_tokenized.arrow"
+        tokenized.save_to_disk(str(out_path))
+        return out_path
+
     # --- sandbox validation -----------------------------------------------
     def _validate_with_sandbox(self, samples: list[Sample], max_retries: int) -> list[Sample]:
         validated = []

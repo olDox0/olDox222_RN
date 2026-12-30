@@ -104,9 +104,9 @@ class ORNHandler(BaseHTTPRequestHandler):
 
         if use_consult:
             try:
-                from engine.tools.consult_bridge import ConsultBridge
+                from engine.tools.thoth_bridge import get_bridge
 
-                cb = ConsultBridge()
+                cb = get_bridge()
                 if cb.is_available():
                     consult_results = cb.search(prompt, limit=3) or []
                     if consult_results:
@@ -141,8 +141,8 @@ class ORNHandler(BaseHTTPRequestHandler):
         consult_results = []
         consult_ctx = ""
         try:
-            from engine.tools.consult_bridge import ConsultBridge
-            cb = ConsultBridge()
+            from engine.tools.thoth_bridge import get_bridge
+            cb = get_bridge()
             if cb.is_available():
                 consult_results = cb.search(prompt, limit=3)
                 if consult_results:
@@ -188,10 +188,10 @@ class ORNHandler(BaseHTTPRequestHandler):
 
             if use_consult:
                 try:
-                    from engine.tools.consult_bridge import ConsultBridge
+                    from engine.tools.thoth_bridge import get_bridge
                     from engine.api.events import SourceRef
 
-                    cb = ConsultBridge()
+                    cb = get_bridge()
                     if cb.is_available():
                         consult_results = cb.search(prompt, limit=3) or []
                         if consult_results:

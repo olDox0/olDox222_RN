@@ -809,9 +809,8 @@ class SiCDoxBridge:
         """Remove key do deque sem ruído quando ela não existe."""
         try:
             self._memo_order.remove(key)
-        except ValueError as e:
-            print(e)
-            return
+        except ValueError:
+            pass  # chave nova: nada a remover
     def _memo_get(self, prompt: str) -> str | None:
         if not self._cfg.repetition_memo_enabled:
             return None

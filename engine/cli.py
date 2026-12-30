@@ -187,8 +187,8 @@ def think(prompt: tuple[str, ...], context_file: str | None,
     consult_results = []
     if consult:
         try:
-            from engine.tools.consult_bridge import ConsultBridge
-            cb = ConsultBridge()
+            from engine.tools.thoth_bridge import get_bridge
+            cb = get_bridge()
             if cb.is_available():
                 consult_results = cb.search(question, limit=3)
                 if consult_results:
