@@ -8,11 +8,16 @@ import json
 import os
 import sys
 import time
+import traceback
 import threading
-import traceback    
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+# Otimizações de performance
+os.environ['TORCH_DISTRIBUTED_DEBUG'] = 'OFF'
+os.environ['HF_HOME'] = str(Path('./cache/huggingface').resolve())
+os.environ['TRANSFORMERS_CACHE'] = str(Path('./cache/huggingface').resolve())
 
 # Aumenta timeout do watchdog para 1 hora (era 15 min)
 WATCHDOG_TIMEOUT = 3600  # segundos
@@ -105,7 +110,7 @@ def _load_model(cfg: TrainConfig):
     
     # Carrega modelo
     load_kwargs = {
-        "torch_dtype": dtype,
+        "dtype": dtype,
         "device_map": None,
     }
     
@@ -312,13 +317,17 @@ def train_lora(cfg: TrainConfig) -> TrainResult:
         # Configura TrainingArguments
         has_val = val_tok is not None and len(val_tok) > 0
         
+        # Usa warmup_steps em vez de warmup_ratio (compatibilidade)
+        total_steps = (len(train_tok) // cfg.batch_size) * cfg.epochs
+        warmup_steps = int(total_steps * 0.03)  # 3% de warmup
+        
         args_kwargs = {
             "output_dir": str(out_dir),
             "num_train_epochs": cfg.epochs,
             "per_device_train_batch_size": cfg.batch_size,
             "gradient_accumulation_steps": cfg.grad_accum,
             "learning_rate": cfg.lr,
-            "warmup_ratio": 0.03,
+            "warmup_steps": warmup_steps,  # Substitui warmup_ratio
             "logging_steps": 10,
             "save_strategy": "epoch" if has_val else "no",
             "save_total_limit": 1 if has_val else None,

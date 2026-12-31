@@ -232,6 +232,16 @@ def best_passage(text: str, terms: list[str]) -> tuple[str, int]:
     return best, max(best_key[0], 0)
 
 
+def is_index(passage: str) -> bool:
+    """Sumário ou lista de links: muitas linhas curtas, sem frases nem código."""
+    lines = [line for line in passage.split("\n") if line.strip()]
+    if len(lines) < 6:
+        return False
+    content = sum(1 for line in lines
+                  if len(line) > 80 or re.search(r"[.!?:;{}=]$|=|\w\(", line.rstrip()))
+    return content / len(lines) < 0.15
+
+
 def decompressor(dict_path: Path | None):
     if not dict_path:
         return zstd.ZstdDecompressor()
@@ -272,7 +282,7 @@ def search(db: Path, dict_path: Path | None, query: str, limit: int) -> list[dic
     conn = open_readonly(db)
     try:
         found, errors = [], []
-        for order, rowid in enumerate(candidates(conn, terms, max(limit * 4, 12))):
+        for order, rowid in enumerate(candidates(conn, terms, max(limit * 4, 30))):
             row = conn.execute("SELECT path, title, compressed_content FROM articles WHERE id = ?",
                                (rowid,)).fetchone()
             if not row:
@@ -292,7 +302,7 @@ def search(db: Path, dict_path: Path | None, query: str, limit: int) -> list[dic
             # termo no título também conta para a ordem
             covered = sum(1 for t in terms
                           if re.search(r"\b" + re.escape(stem(t)), f"{title} {passage}", re.I))
-            found.append((-covered, order, title or "", path or "", passage))
+            found.append((is_index(passage), -covered, order, title or "", path or "", passage))
     finally:
         conn.close()
     if errors:
@@ -303,7 +313,7 @@ def search(db: Path, dict_path: Path | None, query: str, limit: int) -> list[dic
     top = found[:limit]
     return [{"title": title, "path": path, "passage": passage,
              "score": round(1.0 - i / len(top), 3), "source": db.stem}
-            for i, (_, _, title, path, passage) in enumerate(top)]
+            for i, (_, _, _, title, path, passage) in enumerate(top)]
 
 
 def main() -> int:
