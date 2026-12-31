@@ -167,3 +167,4 @@ cache_*/
 adaptador_*/
 # --- doxoade git heavy ---
 /cache/huggingface/hub/blobs/73/73b079dc7bd546aed26d20a82289bd752fc52a2fda13e7f2b551f3af73845b59
+/cache/
