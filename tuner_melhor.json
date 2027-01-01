@@ -1,0 +1,58 @@
+{
+  "modelo_todo": {
+    "leitura_s": 0.0004,
+    "ida_s": 5.1794,
+    "volta_s": 7.6061,
+    "otimizador_s": 0.1098,
+    "s_passo": 12.8958,
+    "tokens_s": 27.7,
+    "ram_mb": 3961,
+    "carga_s": 5.7,
+    "cache_s_amostra": null,
+    "sonda_ms": 8.89,
+    "camadas_total": 24,
+    "threads_usadas": 10,
+    "nome": "+ loss só na resposta, dropout 0",
+    "cfg": {
+      "model": "Qwen/Qwen2.5-Coder-0.5B-Instruct",
+      "data": "data\\processed\\qwen_cot_v2\\train.jsonl",
+      "passos": 4,
+      "max_len": 512,
+      "threads": 0,
+      "cpus": null,
+      "camadas": 0,
+      "so_resposta": true,
+      "dropout": 0.0,
+      "cache": false,
+      "nome": "+ loss só na resposta, dropout 0"
+    }
+  },
+  "mais_rapida": {
+    "leitura_s": 0.0351,
+    "ida_s": 1.7405,
+    "volta_s": 2.4851,
+    "otimizador_s": 0.0252,
+    "s_passo": 4.2859,
+    "tokens_s": 83.3,
+    "ram_mb": 3336,
+    "carga_s": 4.2,
+    "cache_s_amostra": 3.5401,
+    "sonda_ms": 8.86,
+    "camadas_total": 24,
+    "threads_usadas": 10,
+    "nome": "+ últimas 4 camadas com cache",
+    "cfg": {
+      "model": "Qwen/Qwen2.5-Coder-0.5B-Instruct",
+      "data": "data\\processed\\qwen_cot_v2\\train.jsonl",
+      "passos": 4,
+      "max_len": 512,
+      "threads": 0,
+      "cpus": null,
+      "camadas": 4,
+      "so_resposta": true,
+      "dropout": 0.0,
+      "cache": true,
+      "nome": "+ últimas 4 camadas com cache"
+    }
+  }
+}

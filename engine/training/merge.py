@@ -228,6 +228,7 @@ def merge_lora(
                     proj_name = p
             if layer_idx is None or proj_name is None:
                 skipped += 1
+                errors.append(f"módulo do adapter sem correspondência no GGUF: {key_b}")
                 continue
             if proj_name not in target_modules:
                 # target_modules pode excluir módulos; se o adapter tem,
@@ -254,45 +255,54 @@ def merge_lora(
             if abs_offset is None:
                 abs_offset = reader.data_offset + getattr(target_tensor, "offset", 0)
 
-            # lê original
-            try:
-                f_out.seek(abs_offset)
-                original_bytes = f_out.read(target_tensor.n_bytes)
-                orig_mat = np.frombuffer(
-                    original_bytes, dtype=np.float16
-                ).reshape(target_tensor.data.shape)
-            except Exception as exc:
+            # o GGUF guarda cada matriz como [saída, entrada], a mesma ordem de B @ A;
+            # transpor aqui estragava as matrizes quadradas (q_proj e o_proj)
+            kind = target_tensor.tensor_type
+            if kind == gguf.GGMLQuantizationType.F16:
+                dtype = np.float16
+            elif kind == gguf.GGMLQuantizationType.F32:
+                dtype = np.float32
+            else:
                 skipped += 1
-                errors.append(f"{gguf_name}: leitura do tensor base falhou: {exc}")
+                errors.append(f"{gguf_name}: tensor {kind.name}; use um base F16 ou F32")
                 continue
 
-            # aplica transposição se necessário
-            expected = delta_w.T
-            if orig_mat.shape != expected.shape:
-                if orig_mat.shape == delta_w.shape:
-                    expected = delta_w
-                else:
-                    skipped += 1
-                    errors.append(
-                        f"{gguf_name}: shape mismatch "
-                        f"(orig={orig_mat.shape}, delta={delta_w.shape})"
-                    )
-                    continue
-
-            merged = np.clip(
-                orig_mat.astype(np.float32) + expected,
-                -65504.0, 65504.0,
-            )
+            if target_tensor.data.shape != delta_w.shape:
+                skipped += 1
+                errors.append(
+                    f"{gguf_name}: shape mismatch "
+                    f"(orig={target_tensor.data.shape}, delta={delta_w.shape})"
+                )
+                continue
 
             try:
                 f_out.seek(abs_offset)
-                f_out.write(merged.astype(np.float16).tobytes())
+                orig_mat = np.frombuffer(
+                    f_out.read(target_tensor.n_bytes), dtype=dtype
+                ).reshape(delta_w.shape)
+                merged = orig_mat.astype(np.float32) + delta_w
+                if dtype is np.float16:
+                    merged = np.clip(merged, -65504.0, 65504.0)
+                f_out.seek(abs_offset)
+                f_out.write(merged.astype(dtype).tobytes())
             except Exception as exc:
                 skipped += 1
-                errors.append(f"{gguf_name}: escrita falhou: {exc}")
+                errors.append(f"{gguf_name}: fusão falhou: {exc}")
                 continue
 
             fused += 1
+
+    # merge incompleto não vale: o arquivo pareceria treinado sem ser
+    if fused == 0 or errors:
+        out_gguf.unlink(missing_ok=True)
+        return MergeResult(
+            success=False,
+            fused_tensors=fused,
+            skipped_tensors=skipped,
+            scale=actual_scale,
+            errors=errors or ["nenhum tensor fundido: o adapter não tem pesos LoRA"],
+            elapsed_s=round(time.monotonic() - t0, 2),
+        )
 
     return MergeResult(
         success=True,
